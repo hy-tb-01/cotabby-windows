@@ -22,6 +22,10 @@ public sealed partial class SuggestionCoordinator
                 _compositionStart = null;
                 PrewarmField(field);
             }
+            // An empty field asks at once when no screen read will ask for it.
+            bool askEmpty = previousIdentity != _focusIdentity
+                && SuggestionAvailability.IsEmptyFieldToSuggestIn(_settings, field)
+                && (_screen is null || !_settings.ScreenContext) && IsAvailableIn(field!);
             _ime.Observe(field?.ImeLanguageId ?? 0);
             TrackScreen(field);
             bool sameHost = pid != 0 && (_focusedPid == 0 || pid == _focusedPid);
@@ -30,11 +34,14 @@ public sealed partial class SuggestionCoordinator
             // named field in the same app is a different place, so work for the old one stops.
             string fieldId = field?.FieldId ?? "";
             bool sameField = fieldId.Length == 0 || previousIdentity.Length == 0 || previousIdentity == _focusIdentity;
-            if (sameHost && sameField && (_sessionField is null || _sessionField.FieldId == fieldId)) return;
-            SetPublishBaseline(null);
-            CancelSession("focus moved");
-            CancelPrefetch();
-            _anchors.Clear();
+            if (!(sameHost && sameField && (_sessionField is null || _sessionField.FieldId == fieldId)))
+            {
+                SetPublishBaseline(null);
+                CancelSession("focus moved");
+                CancelPrefetch();
+                _anchors.Clear();
+            }
+            if (askEmpty) SchedulePrediction(typed: null);
         });
     }
 
@@ -310,9 +317,18 @@ public sealed partial class SuggestionCoordinator
         // on its own, such as a clock, a feed or a game beside the field, then generates every few
         // seconds while nobody types, and each answer replaces the last. So after the first read
         // of a field, changed screen text asks again at most once until the next key.
+        bool followsConversation = false;
         if (_screenReadIdentity != _focusIdentity)
         {
             _screenReadIdentity = _focusIdentity;
+        }
+        else if (SuggestionAvailability.IsEmptyFieldToSuggestIn(_settings, _focus.Current)
+            && _clock.GetElapsedTime(Volatile.Read(ref _lastKeyAt)) < EmptyFieldFollowFor)
+        {
+            // An empty field follows the conversation beside it, as when the assistant answers
+            // after a message is sent. The request waits until the screen has held still, so a
+            // streaming answer asks once at its end, and stops following a while after the last key.
+            followsConversation = true;
         }
         else if (_session is not null && _clock.GetElapsedTime(Volatile.Read(ref _lastTypedAt)) < ScreenChangeGrace)
         {
@@ -342,6 +358,6 @@ public sealed partial class SuggestionCoordinator
         _anchors.Clear();
         // The read waits for keys the app has not shown yet, as the request they started would
         // have, so it does not continue text the user has already typed past.
-        SchedulePrediction(typed: null);
+        SchedulePrediction(typed: null, settle: followsConversation ? EmptyFieldScreenSettle : null);
     });
 }

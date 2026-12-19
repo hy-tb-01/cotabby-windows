@@ -303,6 +303,35 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
     }
 
     [Fact]
+    public async Task AnEmptiedField_AsksTheEndpointForTheNextMessage()
+    {
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
+        Engine.Completion = r => r.Prefix.Length == 0 ? "了解、そのまま進めて" : "";
+        Type("a");
+        await Settled();
+
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text(""));
+
+        await Shown("了解、そのまま進めて");
+    }
+
+    [Fact]
+    public async Task AnEmptiedField_AsksNothingOfTheLocalModel()
+    {
+        Engine.Completion = r => r.Prefix.Length == 0 ? "anything" : "";
+        Type("a");
+        await Settled();
+        Engine.Requests.Clear();
+
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text(""));
+        await Settled();
+
+        Assert.DoesNotContain(Engine.Requests, r => r.Prefix.Length == 0);
+    }
+
+    [Fact]
     public async Task ABroughtBackSuggestion_IsDrawnInTheHostsFont()
     {
         Focus.HostFontName = "Segoe UI";

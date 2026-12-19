@@ -59,6 +59,7 @@ public sealed partial class PersonalContextBuilder
     private static readonly TimeSpan CorpusLifetime = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan CorpusWindow = TimeSpan.FromDays(30);
     private static readonly TimeSpan ConversationLifetime = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan FreshConversationWait = TimeSpan.FromSeconds(1.5);
 
     private readonly PersonalSources _sources;
     private readonly ILogger _logger;
@@ -98,7 +99,12 @@ public sealed partial class PersonalContextBuilder
     {
         if (AppOf(request.ProcessName) is not { } app) return null;
         var corpus = CurrentCorpus();
-        var conversation = Conversation(app, request.WindowTitle, corpus?.WorkNames ?? []);
+        // An empty field is asked for the next message once the conversation has moved on, so it
+        // waits briefly for the fresh transcript instead of answering the last one again.
+        bool emptyField = string.IsNullOrWhiteSpace(request.Prefix);
+        var conversation = Conversation(app, request.WindowTitle, corpus?.WorkNames ?? [], waitForFresh: emptyField);
+        // With nothing typed, the conversation is all there is to go on.
+        if (emptyField && conversation is not { Turns.Count: > 0 }) return null;
         if (corpus is null && conversation is null) return null;
 
         var sb = new StringBuilder();
@@ -138,9 +144,13 @@ public sealed partial class PersonalContextBuilder
                 }
                 sb.AppendLine();
             }
-            sb.AppendLine(turns[^1].FromAssistant
-                ? "→ 書き手はいま、この最後のアシスタント発言への返信を入力欄に打っている。"
-                : "→ 書き手は返信を待たずに、次の発言を入力欄に打っている。");
+            sb.AppendLine((turns[^1].FromAssistant, emptyField) switch
+            {
+                (true, true) => "→ 入力欄はまだ空。書き手はこれから、この最後のアシスタント発言への返信を打ち始める。",
+                (true, false) => "→ 書き手はいま、この最後のアシスタント発言への返信を入力欄に打っている。",
+                (false, true) => "→ 入力欄はまだ空。書き手は返信を待たずに、次の発言を打ち始める。",
+                _ => "→ 書き手は返信を待たずに、次の発言を入力欄に打っている。",
+            });
         }
         // AppendLine writes CRLF on Windows; the prompt keeps the LF the messages use.
         string block = sb.ToString().Replace("\r\n", "\n").TrimEnd();
@@ -262,9 +272,10 @@ public sealed partial class PersonalContextBuilder
 
     // ---- The conversation being answered -----------------------------------------------------------
 
-    private Transcript? Conversation(AgentApp app, string windowTitle, IReadOnlyList<string> work)
+    private Transcript? Conversation(AgentApp app, string windowTitle, IReadOnlyList<string> work, bool waitForFresh = false)
     {
         string key = app + "|" + windowTitle;
+        Task? loading;
         lock (_gate)
         {
             bool fresh = _conversation.Key == key && DateTime.UtcNow - _conversation.At < ConversationLifetime;
@@ -299,8 +310,20 @@ public sealed partial class PersonalContextBuilder
                     }
                 });
             }
-            return _conversation.Key == key ? _conversation.Conversation : null;
+            loading = waitForFresh && _conversationLoadKey == key && _conversationLoad is { IsCompleted: false } load
+                ? load
+                : null;
+            if (loading is null) return _conversation.Key == key ? _conversation.Conversation : null;
         }
+        try
+        {
+            loading.Wait(FreshConversationWait);
+        }
+        catch (AggregateException)
+        {
+            // The load logs its own failure.
+        }
+        lock (_gate) return _conversation.Key == key ? _conversation.Conversation : null;
     }
 
     // ---- Shared helpers ---------------------------------------------------------------------------
@@ -409,6 +432,45 @@ public sealed partial class PersonalContextBuilder
 
     /// <summary>Characters a suggestion may share with the draft before it counts as a copy.</summary>
     internal const int CopiedPrefixLength = 6;
+
+    /// <summary>Characters in a row a suggestion for an empty field may share with the writer's messages.</summary>
+    internal const int RepeatedRunLength = 10;
+
+    /// <summary>
+    /// The writer's messages in a context <see cref="Build"/> made, one per line, so a suggestion
+    /// for an empty field can be told apart from a message already sent.
+    /// </summary>
+    public static string WriterTurns(string personalContext)
+    {
+        int section = personalContext.IndexOf("## 直近の会話", StringComparison.Ordinal);
+        if (section < 0) return "";
+        var sb = new StringBuilder();
+        bool writer = false;
+        foreach (var line in personalContext[section..].Split('\n'))
+        {
+            if (line.StartsWith("[書き手]", StringComparison.Ordinal)) writer = true;
+            else if (line.StartsWith("[アシスタント]", StringComparison.Ordinal) || line.StartsWith("→ ", StringComparison.Ordinal)) writer = false;
+            else if (writer && line.Trim().Length > 0) sb.Append(line.Trim()).Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// True when a suggestion for an empty field restates what the writer already sent: it shares
+    /// <see cref="RepeatedRunLength"/> characters in a row with those messages, or is a shorter one
+    /// of them whole.
+    /// </summary>
+    public static bool RepeatsWriter(string suggestion, string writerTurns)
+    {
+        string s = suggestion.Trim();
+        if (writerTurns.Length == 0 || s.Length < CopiedPrefixLength) return false;
+        if (s.Length < RepeatedRunLength) return writerTurns.Contains(s, StringComparison.Ordinal);
+        for (int i = 0; i + RepeatedRunLength <= s.Length; i++)
+        {
+            if (writerTurns.Contains(s.Substring(i, RepeatedRunLength), StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// True when the suggestion starts with a run of <see cref="CopiedPrefixLength"/> characters

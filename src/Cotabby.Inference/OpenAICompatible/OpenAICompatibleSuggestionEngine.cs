@@ -62,7 +62,8 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             ?? throw new OpenAICompatibleEndpointException(endpoint.Error!.Value);
 
         var prompt = CompletionPipeline.EndpointPrompt(request);
-        if (prompt.Length == 0) return string.Empty;
+        bool emptyField = request.Prefix.Trim().Length == 0;
+        if (prompt.Length == 0 && !emptyField) return string.Empty;
 
         string? personal = null;
         try
@@ -73,10 +74,20 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         {
             _logger.LogWarning(ex, "Req {ReqId}: personal context could not be built.", request.RequestId);
         }
+        // An empty field is only worth a request when there is a conversation to continue.
+        if (emptyField && personal is null)
+        {
+            _logger.LogDebug("Req {ReqId}: the field is empty and there is no conversation to continue.", request.RequestId);
+            return string.Empty;
+        }
 
-        // A model asked to predict the writer's whole reply sometimes starts over with what is typed.
+        // A model asked to predict the writer's whole reply sometimes starts over with what is typed,
+        // or, in an empty field, with a message the writer already sent.
+        string writerTurns = emptyField ? PersonalContextBuilder.WriterTurns(personal!) : "";
         string Finish(string text) =>
-            personal is null ? text : PersonalContextBuilder.TrimTypedOverlap(text, request.Prefix);
+            personal is null ? text
+            : emptyField ? (PersonalContextBuilder.RepeatsWriter(text, writerTurns) ? "" : text)
+            : PersonalContextBuilder.TrimTypedOverlap(text, request.Prefix);
 
         // Every partial and the final text are normalized against the same request.
         var normalizer = new CompletionNormalizer(prompt, request);
@@ -97,7 +108,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             raw = await _client.GenerateAsync(
                 configuration,
                 _credentials.ReadApiKey(),
-                personal is null ? prompt : prompt + DraftReminder(request.Prefix),
+                personal is null ? prompt : prompt + (emptyField ? EmptyFieldNote : DraftReminder(request.Prefix)),
                 new OpenAICompatibleGenerationOptions(request.MaxTokens, Temperature, TopP),
                 ct,
                 partialHandler,
@@ -117,7 +128,10 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
 
         var normalized = normalizer.Normalize(raw);
         string finished = Finish(normalized.Text);
-        string outcome = Outcome(raw, normalized, finished, personal is not null ? request.Prefix : null);
+        string outcome = emptyField && finished.Length == 0 && PersonalContextBuilder.RepeatsWriter(normalized.Text, writerTurns)
+            ? "RepeatsSent"
+            : Outcome(raw, normalized, finished, personal is not null ? request.Prefix : null);
+        if (emptyField) outcome += " (empty field)";
         _logger.LogInformation(
             "Req {ReqId}: endpoint model {Model} answered in {Ms} ms, outcome={Outcome}.",
             request.RequestId, configuration.ModelName,
@@ -153,6 +167,9 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     /// Repeats the end of the draft after the field's text, so the last thing the model reads is
     /// where it has to continue from and what it must not write again.
     /// </summary>
+    internal const string EmptyFieldNote =
+        "\n\n## 入力欄は空(書き手はまだ何も打っていない。直近の会話を受けて、書き手が次に送る発言を書き出しから書く)";
+
     internal static string DraftReminder(string typed)
     {
         if (typed.Trim().Length == 0) return "";

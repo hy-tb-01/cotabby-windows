@@ -37,6 +37,12 @@ public sealed record SuggestionSettings
     /// <summary>True when requests go to a configured endpoint instead of the local model.</summary>
     public bool UsesEndpoint { get; init; }
 
+    /// <summary>
+    /// Suggests in an empty field too, from the conversation around it. Only an endpoint does,
+    /// since its prompt carries the conversation; the engine answers nothing when there is none.
+    /// </summary>
+    public bool SuggestInEmptyField { get; init; } = true;
+
     public SuggestionWordRange WordRange { get; init; } = new(12, 20);
 
     public bool AllowMultiLine { get; init; }

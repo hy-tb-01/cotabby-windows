@@ -70,4 +70,12 @@ public static class SuggestionAvailability
 
     /// <summary>At least one non-whitespace character must precede the caret.</summary>
     public static bool HasTextToContinue(FocusedField field) => !string.IsNullOrWhiteSpace(field.PrecedingText);
+
+    /// <summary>True when an empty field may still get a suggestion, the start of the writer's next message.</summary>
+    public static bool SuggestsInEmptyField(SuggestionSettings settings) =>
+        settings.UsesEndpoint && settings.SuggestInEmptyField;
+
+    /// <summary>True when nothing precedes the caret and an empty field may get a suggestion.</summary>
+    public static bool IsEmptyFieldToSuggestIn(SuggestionSettings settings, FocusedField? field) =>
+        field is not null && !HasTextToContinue(field) && SuggestsInEmptyField(settings);
 }

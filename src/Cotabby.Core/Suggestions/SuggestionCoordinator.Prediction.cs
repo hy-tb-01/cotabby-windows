@@ -17,7 +17,8 @@ public sealed partial class SuggestionCoordinator
     });
 
     /// <param name="requiresTextChange">Wait until the text differs from the baseline, as after a correction.</param>
-    private void SchedulePrediction(char? typed, bool requiresTextChange = false)
+    /// <param name="settle">Extra wait before the request reads the field, reset by every new schedule.</param>
+    private void SchedulePrediction(char? typed, bool requiresTextChange = false, TimeSpan? settle = null)
     {
         CancelPrewarm();
         _prediction = null;
@@ -26,7 +27,7 @@ public sealed partial class SuggestionCoordinator
             new PublishWait(_publishBaseline, _expectedDelta, typed, requiresTextChange, _publishAwaitsChange),
             _keySequence, _clock.GetTimestamp());
         // The debounce runs alongside the wait for the host to show the key, not after it.
-        LogFailure(_work.Submit(ct => PredictAsync(work, ct), TimeSpan.Zero), "Request " + work.RequestId);
+        LogFailure(_work.Submit(ct => PredictAsync(work, ct), settle ?? TimeSpan.Zero), "Request " + work.RequestId);
     }
 
     /// <summary>What one prediction was asked with, taken on the UI context when it was scheduled.</summary>
@@ -155,10 +156,23 @@ public sealed partial class SuggestionCoordinator
             _logger.LogDebug("Request {ReqId} skipped: the app shows its own suggestion.", requestId);
             return null;
         }
-        if (!SuggestionAvailability.HasTextToContinue(field))
+        bool emptyField = !SuggestionAvailability.HasTextToContinue(field);
+        if (emptyField && !SuggestionAvailability.SuggestsInEmptyField(settings))
         {
             _logger.LogDebug("Request {ReqId} skipped: nothing to continue.", requestId);
             return null;
+        }
+        if (emptyField)
+        {
+            // An empty field gets the start of the next message, so there is no word to finish, no
+            // typo to fix and no remembered suggestion for this text: the conversation moves on.
+            if (!_engine.IsReady)
+            {
+                _logger.LogDebug("Request {ReqId} skipped: the engine is not ready.", requestId);
+                return null;
+            }
+            _logger.LogDebug("Request {ReqId} reads {Process}: the field is empty.", requestId, field.ProcessName);
+            return field;
         }
 
         string preceding = field.PrecedingText;

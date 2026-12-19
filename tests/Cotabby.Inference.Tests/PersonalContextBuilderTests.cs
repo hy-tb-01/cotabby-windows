@@ -219,9 +219,9 @@ public sealed class PersonalContextBuilderTests : IDisposable
     public void Quoted_TakesTheMarksOffHeadings() =>
         Assert.Equal("■ 結果\n本文 ## そのまま", PersonalContextBuilder.Quoted("## 結果\n本文 ## そのまま"));
 
-    private static SuggestionRequest Request(string process, string title) => new()
+    private static SuggestionRequest Request(string process, string title, string prefix = "了解") => new()
     {
-        RequestId = "r", Prefix = "", Suffix = "", SingleLine = true, MaxTokens = 40,
+        RequestId = "r", Prefix = prefix, Suffix = "", SingleLine = true, MaxTokens = 40,
         ProcessName = process, WindowTitle = title,
     };
 
@@ -255,6 +255,21 @@ public sealed class PersonalContextBuilderTests : IDisposable
         Assert.Contains("## いまの会話(Claude Code)\nタイトル: 補完の調整", context);
         Assert.Contains("[アシスタント](最後の発言)\nWordにしました。モデルもfastにしますか？", context);
         Assert.Contains("この最後のアシスタント発言への返信", context);
+    }
+
+    [Fact]
+    public async Task Build_TellsTheModelTheFieldIsEmpty()
+    {
+        ClaudeTranscript("p",
+            Title("補完の調整"),
+            User("入れて試して"),
+            Assistant("入れました。次は確定単位を直しますか？"));
+        var builder = new PersonalContextBuilder(Sources, NullLogger.Instance);
+
+        var context = await Eventually(builder, Request("claude", "補完の調整 - Claude", prefix: ""), "最後の発言");
+
+        Assert.NotNull(context);
+        Assert.Contains("入力欄はまだ空", context);
     }
 
     [Fact]
@@ -317,5 +332,34 @@ public sealed class PersonalContextBuilderTests : IDisposable
         string reminder = Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.DraftReminder(new string('あ', 200) + "その件は");
         Assert.EndsWith("その件は", reminder);
         Assert.Contains("…", reminder);
+    }
+
+    [Fact]
+    public void WriterTurns_keeps_only_the_writers_messages()
+    {
+        const string context =
+            "## 書き手の普段の口調サンプル(過去の発言)\n- サンプルの発言\n\n" +
+            "## 直近の会話(古い順)。[書き手]があなたが演じる本人、[アシスタント]は相手のAI\n" +
+            "[書き手]\nログ見て原因わかったら直して。\n\n" +
+            "[アシスタント]\n原因は二つありました。\n\n" +
+            "[書き手]\nOK、しばらくこのまま使ってみる\n\n" +
+            "→ 入力欄はまだ空。書き手は返信を待たずに、次の発言を打ち始める。";
+        string writer = PersonalContextBuilder.WriterTurns(context);
+        Assert.Contains("ログ見て原因わかったら直して。", writer);
+        Assert.Contains("OK、しばらくこのまま使ってみる", writer);
+        Assert.DoesNotContain("原因は二つ", writer);
+        Assert.DoesNotContain("サンプル", writer);
+        Assert.Equal("", PersonalContextBuilder.WriterTurns("no conversation"));
+    }
+
+    [Theory]
+    [InlineData("了解、ログ見て原因わかったら直して。", true)]
+    [InlineData("OK、しばらくこのまま", true)]
+    [InlineData("次はテストも足して、終わったらコミットして", false)]
+    [InlineData("了解", false)]
+    public void RepeatsWriter_tells_a_sent_message_from_a_new_one(string suggestion, bool expected)
+    {
+        const string writer = "ログ見て原因わかったら直して。\nOK、しばらくこのまま使ってみる\n";
+        Assert.Equal(expected, PersonalContextBuilder.RepeatsWriter(suggestion, writer));
     }
 }

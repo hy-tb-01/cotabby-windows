@@ -59,6 +59,12 @@ public sealed partial class SuggestionCoordinator
         if (_disposed || FocusIdentity(field) != _focusIdentity || _screen?.For(field) is not null) return;
         // Typing since the read asks for suggestions of its own.
         if (_focus.Current is not { } now || now.Text != field.Text || now.CaretOffset != field.CaretOffset) return;
+        // An empty field asks for the start of the next message, from the conversation.
+        if (SuggestionAvailability.IsEmptyFieldToSuggestIn(_settings, now))
+        {
+            SchedulePrediction(typed: null);
+            return;
+        }
         PrewarmField(now);
     });
 

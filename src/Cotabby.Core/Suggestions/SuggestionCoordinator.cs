@@ -157,6 +157,12 @@ public sealed partial class SuggestionCoordinator : IAsyncDisposable
     /// </summary>
     public TimeSpan ScreenChangeGrace { get; set; } = TimeSpan.FromSeconds(2);
 
+    /// <summary>How long the screen must hold still before an empty field asks again from the conversation.</summary>
+    public TimeSpan EmptyFieldScreenSettle { get; set; } = TimeSpan.FromSeconds(3.5);
+
+    /// <summary>How long after the last key an empty field keeps following the conversation on screen.</summary>
+    public TimeSpan EmptyFieldFollowFor { get; set; } = TimeSpan.FromMinutes(10);
+
     /// <summary>When the last key went down, as a timestamp of the clock. Written on the hook thread.</summary>
     private long _lastKeyAt;
     private int _focusedPid;
