@@ -8,6 +8,48 @@ namespace Cotabby.Core.Suggestions;
 
 public sealed partial class SuggestionCoordinator
 {
+    public const string WorkingChipText = "予測中…";
+    public const string NothingChipText = "候補なし";
+
+    /// <summary>How long the chip that says an empty field got no suggestion stays up.</summary>
+    public TimeSpan NothingChipFor { get; set; } = TimeSpan.FromSeconds(1.5);
+
+    // The empty-field request whose chip shows, while no suggestion does. An empty field shows
+    // nothing to tell a request in flight from no request at all, so the chip says which.
+    private string? _chipRequestId;
+
+    private void ShowWorkingChip(string requestId, FocusedField field)
+    {
+        if (_session is not null) return;
+        _chipRequestId = requestId;
+        _overlay.Show(WorkingChipText, field.CaretRect, OverlayStyle.Status, field);
+    }
+
+    /// <param name="nothing">The request finished with no suggestion, which the chip then says for a moment.</param>
+    private void EndWorkingChip(string requestId, FocusedField field, bool nothing)
+    {
+        if (_chipRequestId != requestId || _session is not null) return;
+        if (!nothing)
+        {
+            _chipRequestId = null;
+            _overlay.Hide();
+            return;
+        }
+        _overlay.Show(NothingChipText, field.CaretRect, OverlayStyle.Status, field);
+        _ = HideChipLaterAsync(requestId);
+    }
+
+    private async Task HideChipLaterAsync(string requestId)
+    {
+        await Task.Delay(NothingChipFor).ConfigureAwait(false);
+        Post(() =>
+        {
+            if (_chipRequestId != requestId || _session is not null) return;
+            _chipRequestId = null;
+            _overlay.Hide();
+        });
+    }
+
     /// <param name="streamed">True for a partial that later partials and the final answer may grow.</param>
     private void Present(
         string requestId, FinalCompletion completion, FocusedField field, int latencyMs, long sequence,
@@ -48,6 +90,7 @@ public sealed partial class SuggestionCoordinator
         }
         _lastAcceptedTail = null;
 
+        _chipRequestId = null;
         _session = session;
         _sessionField = field;
         _shownPrecedingLength = field.PrecedingText.Length;
@@ -160,6 +203,7 @@ public sealed partial class SuggestionCoordinator
 
     private void ClearSession()
     {
+        _chipRequestId = null;
         _session = null;
         _streamingRequestId = null;
         _sessionField = null;

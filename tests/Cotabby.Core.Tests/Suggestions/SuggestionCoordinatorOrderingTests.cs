@@ -1,3 +1,4 @@
+using Cotabby.Core.Overlay;
 using Cotabby.Core.Input;
 using Cotabby.Core.Suggestions;
 
@@ -314,6 +315,43 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
         Focus.Replace(Fields.Text(""));
 
         await Shown("了解、そのまま進めて");
+    }
+
+    [Fact]
+    public async Task AnEmptiedField_ShowsAWorkingChipUntilTheSuggestionArrives()
+    {
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
+        Engine.Completion = r => r.Prefix.Length == 0 ? "了解、そのまま進めて" : "";
+        Type("a");
+        await Settled();
+        var hold = new TaskCompletionSource();
+        Engine.Holds = r => r.Prefix.Length == 0;
+        Engine.Hold = hold;
+
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text(""));
+
+        await Shown(SuggestionCoordinator.WorkingChipText);
+        Assert.Equal(OverlayStyle.Status, Overlay.Style);
+        hold.SetResult();
+        await Shown("了解、そのまま進めて");
+        Assert.NotEqual(OverlayStyle.Status, Overlay.Style);
+    }
+
+    [Fact]
+    public async Task AnEmptiedField_SaysSoWhenNothingCameBack()
+    {
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
+        Coordinator.NothingChipFor = TimeSpan.FromMilliseconds(100);
+        Engine.Completion = _ => "";
+        Type("a");
+        await Settled();
+
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text(""));
+
+        await Shown(SuggestionCoordinator.NothingChipText);
+        await Shown("");
     }
 
     [Fact]

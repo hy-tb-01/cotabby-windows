@@ -23,6 +23,7 @@ public partial class GhostOverlayWindow : Window, IOverlayPresenter
 {
     private const double FontSizePerCaretHeight = 0.78;
     private const double CardFontSize = 14;
+    private const double StatusFontSize = 11;
     private const double CardGapPx = 4;
     private const double PointsToDips = 96.0 / 72.0;
 
@@ -30,6 +31,8 @@ public partial class GhostOverlayWindow : Window, IOverlayPresenter
     private const double MinimumWrapWidthDip = 120;
 
     private static readonly Thickness CardPadding = new(10, 6, 10, 6);
+    private static readonly Thickness StatusPadding = new(7, 2, 7, 2);
+    private static readonly Color StatusTextColor = Color.FromRgb(0xB0, 0xB0, 0xB0);
     private static readonly Color CorrectionColor = Color.FromRgb(0x22, 0xC5, 0x5E);
     private static readonly Color CardTextColor = Color.FromRgb(0xE8, 0xE8, 0xE8);
     private static readonly Brush CardFill = Frozen(Color.FromArgb(0xF2, 0x1E, 0x1E, 0x1E));
@@ -181,7 +184,9 @@ public partial class GhostOverlayWindow : Window, IOverlayPresenter
         if (_style != OverlayStyle.Inline)
         {
             UseDefaultFace();
-            GhostText.FontSize = GhostFontSizeLimits.Clamped(CardFontSize * _sizeMultiplier, _sizeFloor, _sizeCeiling);
+            GhostText.FontSize = _style == OverlayStyle.Status
+                ? StatusFontSize
+                : GhostFontSizeLimits.Clamped(CardFontSize * _sizeMultiplier, _sizeFloor, _sizeCeiling);
             return;
         }
         if (anchor.Height <= 1) return;
@@ -270,12 +275,13 @@ public partial class GhostOverlayWindow : Window, IOverlayPresenter
         bool card = _style != OverlayStyle.Inline;
         Card.Background = card ? CardFill : Brushes.Transparent;
         Card.BorderBrush = card ? CardStroke : Brushes.Transparent;
-        Card.Padding = card ? CardPadding : default;
+        Card.Padding = _style == OverlayStyle.Status ? StatusPadding : card ? CardPadding : default;
 
         var text = _style switch
         {
             OverlayStyle.Correction => CorrectionColor,
             OverlayStyle.Popup => CardTextColor,
+            OverlayStyle.Status => StatusTextColor,
             _ => _userColor ?? (dark ? Color.FromRgb(0xA6, 0xA6, 0xA6) : Color.FromRgb(0x73, 0x73, 0x73)),
         };
         byte alpha = card ? (byte)0xFF : (byte)Math.Round(_opacity * 0xCC);
@@ -345,13 +351,15 @@ public partial class GhostOverlayWindow : Window, IOverlayPresenter
     {
         double scale = _anchorScale;
         SetRows([GhostCardPlacement.CardText(text)]);
-        TabKeycap.Visibility = TabKeycapLabel.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A status chip offers nothing to accept, so it shows no key.
+        TabKeycap.Visibility = _style != OverlayStyle.Status && TabKeycapLabel.Text.Length > 0
+            ? Visibility.Visible : Visibility.Collapsed;
         UpdateLayout();
 
         double width = ActualWidth * scale;
         double height = ActualHeight * scale;
         var fieldRect = _field?.FieldRect ?? ScreenRect.Empty;
-        double inset = (CardPadding.Left + Card.BorderThickness.Left) * scale;
+        double inset = (Card.Padding.Left + Card.BorderThickness.Left) * scale;
         Place(
             GhostCardPlacement.Left(_anchor, fieldRect, width, inset, _rightToLeft),
             GhostCardPlacement.Top(_anchor, fieldRect, CardGapPx),

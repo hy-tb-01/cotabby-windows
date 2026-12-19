@@ -13,6 +13,9 @@ public enum OverlayStyle
 
     /// <summary>A card under the caret that offers a spelling fix.</summary>
     Correction,
+
+    /// <summary>A small chip under the caret that says what the suggester is doing, never accepted.</summary>
+    Status,
 }
 
 /// <summary>Where the user wants suggestions drawn.</summary>

@@ -42,9 +42,15 @@ public sealed partial class SuggestionCoordinator
         TypingPrediction? prediction = null;
         PartialStream? stream = null;
         bool presented = false;
+        FocusedField? chipField = null;
         try
         {
             if (await ReadyFieldAsync(work, ct).ConfigureAwait(false) is not { } field) return;
+            if (!SuggestionAvailability.HasTextToContinue(field))
+            {
+                chipField = field;
+                Post(() => ShowWorkingChip(requestId, field));
+            }
 
             var stopwatch = Stopwatch.StartNew();
             string text;
@@ -75,6 +81,12 @@ public sealed partial class SuggestionCoordinator
         }
         finally
         {
+            if (chipField is { } chipped)
+            {
+                // Posted after any suggestion the request presented, which has then replaced the chip.
+                bool nothing = !presented && !ct.IsCancellationRequested;
+                Post(() => EndWorkingChip(requestId, chipped, nothing));
+            }
             if (stream is not null)
             {
                 stream.Finished = true;
