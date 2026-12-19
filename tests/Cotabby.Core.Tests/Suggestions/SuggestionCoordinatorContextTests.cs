@@ -258,6 +258,7 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
     [Fact]
     public async Task ChangedScreenText_ReplacesTheVisibleSuggestion()
     {
+        Coordinator.ScreenChangeGrace = TimeSpan.Zero;
         var reader = WatchTheScreen();
         Engine.Completion = r => r.ScreenContext.Contains("travel") ? " see you there" : " world again";
         Type("hello");
@@ -269,8 +270,25 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
     }
 
     [Fact]
+    public async Task ChangedScreenText_RightAfterTyping_KeepsTheVisibleSuggestion()
+    {
+        var reader = WatchTheScreen();
+        Engine.Completion = r => r.ScreenContext.Contains("travel") ? " see you there" : " world again";
+        Type("hello");
+        await Shown(" world again");
+
+        // A chat reply streams in above the field while the user is still typing.
+        reader.Topic = "the travel plans for the conference in Lisbon";
+        await Task.Delay(200);
+        await Settled();
+
+        Assert.Equal(" world again", Overlay.Text);
+    }
+
+    [Fact]
     public async Task ScreenTextThatKeepsChanging_AsksAgainOnlyOnceUntilTheNextKey()
     {
+        Coordinator.ScreenChangeGrace = TimeSpan.Zero;
         var reader = WatchTheScreen();
         Engine.Completion = r =>
             r.ScreenContext.Contains("travel") ? " see you there"
@@ -320,6 +338,7 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
     [Fact]
     public async Task ChangedScreenText_WaitsForAKeyTheAppHasNotShownYet()
     {
+        Coordinator.ScreenChangeGrace = TimeSpan.Zero;
         var reader = WatchTheScreen();
         Engine.Completion = r => r.ScreenContext.Contains("travel") ? " see you there" : " world again";
         Type("hello");

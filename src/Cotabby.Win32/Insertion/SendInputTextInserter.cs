@@ -3,6 +3,7 @@ using Cotabby.Core.Insertion;
 using Cotabby.Core.Suggestions;
 using Cotabby.Core.Support;
 using Cotabby.Win32.Clipboard;
+using Cotabby.Win32.Focus;
 using Microsoft.Extensions.Logging;
 
 namespace Cotabby.Win32.Insertion;
@@ -190,10 +191,15 @@ public sealed class SendInputTextInserter : ITextInserter
         ct.ThrowIfCancellationRequested();
 
         // The text itself is logged at Debug only, so the default log never holds it.
-        bool typed = SyntheticKeys.CanType(text);
+        // With a Japanese, Chinese or Korean input method on in native mode, browsers and Electron
+        // apps feed typed Unicode keys into a new composition, so the accepted text is converted
+        // again and the check below sends it a second time. A paste goes around the input method.
+        bool imeOn = ImeState.ConvertingLanguage() != 0;
+        bool typed = !imeOn && SyntheticKeys.CanType(text);
         _logger.LogInformation(
             "Inserter ({Path}) {Len} chars target.pid={Pid} target.proc={Proc}",
-            typed ? "unicode" : "clipboard paste", text.Length, target.ProcessId, target.ProcessName);
+            typed ? "unicode" : imeOn ? "clipboard paste, input method on" : "clipboard paste",
+            text.Length, target.ProcessId, target.ProcessName);
         _logger.LogDebug("Inserter text \"{Text}\" hex={Hex}", LogText.Escape(text), LogText.Hex(text));
 
         if (typed)

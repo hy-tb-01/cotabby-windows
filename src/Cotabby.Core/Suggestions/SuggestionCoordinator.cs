@@ -141,6 +141,15 @@ public sealed partial class SuggestionCoordinator : IAsyncDisposable
     // text last asked for a new suggestion there. Both are touched on the UI context only.
     private string? _screenReadIdentity;
     private long _screenRegeneratedAt = -1;
+    // When the user last typed or accepted in the field. Screen text that changes right after is
+    // most likely their own text or a chat reply streaming above, not another conversation.
+    private long _lastTypedAt;
+
+    /// <summary>
+    /// How long after a key or an accept a change of the screen text leaves the visible suggestion
+    /// alone. Zero restores upstream's behavior of asking again on every change.
+    /// </summary>
+    public TimeSpan ScreenChangeGrace { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>When the last key went down, as a timestamp of the clock. Written on the hook thread.</summary>
     private long _lastKeyAt;

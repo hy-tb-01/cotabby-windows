@@ -192,6 +192,7 @@ public sealed partial class SuggestionCoordinator
     {
         // Read off the UI context before an automatic typo fix.
         Interlocked.Increment(ref _keySequence);
+        Volatile.Write(ref _lastTypedAt, _clock.GetTimestamp());
         if (ev.HasNonShiftModifier || ev.Kind is not (KeyKind.Character or KeyKind.Backspace))
         {
             // Enter, navigation and shortcuts change the text in ways a count cannot predict, so the
@@ -310,6 +311,12 @@ public sealed partial class SuggestionCoordinator
         if (_screenReadIdentity != _focusIdentity)
         {
             _screenReadIdentity = _focusIdentity;
+        }
+        else if (_session is not null && _clock.GetElapsedTime(Volatile.Read(ref _lastTypedAt)) < ScreenChangeGrace)
+        {
+            // Clearing here would let the next Tab reach the host as a focus move.
+            _logger.LogDebug("The screen text changed right after typing; the visible suggestion stays.");
+            return;
         }
         else if (Volatile.Read(ref _keySequence) == _screenRegeneratedAt)
         {

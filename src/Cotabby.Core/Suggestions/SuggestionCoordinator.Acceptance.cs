@@ -142,6 +142,7 @@ public sealed partial class SuggestionCoordinator
                 return;
             }
             Metrics.RecordAccepted(accepted.Chunk, accepted.FirstChunk);
+            Volatile.Write(ref _lastTypedAt, _clock.GetTimestamp());
             _logger.LogInformation(
                 "Accepted req={ReqId} chars={Chars} exhausted={Exhausted}",
                 accepted.RequestId, accepted.Insertion.Length, accepted.Exhausted);
