@@ -122,7 +122,11 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, normalized.Suppression?.ToString() ?? "shown");
         _logger.LogDebug("Req {ReqId}: raw=\"{Raw}\".", request.RequestId, LogText.Escape(raw));
 
-        return Finish(normalized.Text);
+        string finished = Finish(normalized.Text);
+        _logger.LogDebug(
+            "Req {ReqId}: typed tail \"{Typed}\", suggestion \"{Text}\".", request.RequestId,
+            LogText.Escape(request.Prefix.Length > 40 ? request.Prefix[^40..] : request.Prefix), LogText.Escape(finished));
+        return finished;
     }
 
     /// <summary>

@@ -112,6 +112,7 @@ public sealed partial class SuggestionCoordinator
         }
 
         ResetAcceptKeyState();
+        if (ev.IsKeyDown) _lastKeyDeleted = ev.Kind is KeyKind.Backspace or KeyKind.Delete;
 
         if (PausedReason() is { } reason)
         {
@@ -150,6 +151,7 @@ public sealed partial class SuggestionCoordinator
                     _session = next;
                     _streamingRequestId = null;
                     _expectedPreceding += ev.Character;
+                    _shownPrecedingLength++;
                     _overlay.Update(next.VisibleText);
                     LogFailure(ReanchorAsync(next.RequestId, HostPublishPollMs), "Moving the suggestion to the caret");
                     PrefetchContinuation(next);

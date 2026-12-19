@@ -365,6 +365,11 @@ public sealed partial class PersonalContextBuilder
     /// 「OK、じゃあ」 that begins 「じゃあ」. Three characters at least, so a word that merely starts
     /// with the last letters typed is kept.
     /// </summary>
+    /// <remarks>
+    /// A suggestion that instead copies text from earlier in the draft, as when the model restates
+    /// the whole message from its first words, is dropped: accepting it would paste the same
+    /// sentences again, and the next answer would copy them once more.
+    /// </remarks>
     public static string TrimTypedOverlap(string suggestion, string typed)
     {
         if (suggestion.Length == 0 || typed.Length == 0) return suggestion;
@@ -373,7 +378,21 @@ public sealed partial class PersonalContextBuilder
         {
             if (tail.EndsWith(suggestion[..n], StringComparison.Ordinal)) return suggestion[n..];
         }
-        return suggestion;
+        return CopiesDraft(suggestion, typed) ? "" : suggestion;
+    }
+
+    /// <summary>Characters a suggestion may share with the draft before it counts as a copy.</summary>
+    internal const int CopiedPrefixLength = 6;
+
+    /// <summary>
+    /// True when the suggestion starts with a run of <see cref="CopiedPrefixLength"/> characters
+    /// found somewhere in the draft. A shorter suggestion, such as a lone 「。」, is never a copy.
+    /// </summary>
+    internal static bool CopiesDraft(string suggestion, string typed)
+    {
+        if (suggestion.Length < CopiedPrefixLength) return false;
+        string draft = typed.Length > 400 ? typed[^400..] : typed;
+        return draft.Contains(suggestion[..CopiedPrefixLength], StringComparison.Ordinal);
     }
 
     /// <summary>Markdown headings in a message would read as sections of this block, so they lose their marks.</summary>

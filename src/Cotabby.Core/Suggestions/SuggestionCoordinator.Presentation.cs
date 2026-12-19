@@ -50,6 +50,7 @@ public sealed partial class SuggestionCoordinator
 
         _session = session;
         _sessionField = field;
+        _shownPrecedingLength = field.PrecedingText.Length;
         // A partial is remembered once it stops growing, when it is cleared.
         if (correction is null && !streamed) _anchors.Record(FocusIdentity(field), preceding, completion.Predicted);
         _sessionAcceptedAny = false;

@@ -282,4 +282,17 @@ public sealed class PersonalContextBuilderTests : IDisposable
         Assert.Null(builder.Build(Request("chrome", "Gmail - Google Chrome")));
         Assert.Null(builder.Build(Request("sakura", "note-body.txt - サクラエディタ")));
     }
+
+    [Theory]
+    // The end of the draft repeated at the start: only the new part stays.
+    [InlineData("OK、じゃあ", "じゃあそれで進めて。", "それで進めて。")]
+    // The model restates the draft from its first words: nothing is offered.
+    [InlineData("Claudeで試してみる。今これで症状出てるならログ見て。ログ見て原因わかったら直して。が連続",
+        "Claudeで試してみる。今これで症状出てるならログ見て。ログ見て原因わ", "")]
+    [InlineData("今これで症状出てるならログ見て。", "症状出てるならログ見て。", "")]
+    // New text, and a short ending the draft already used, are kept.
+    [InlineData("その件は", "一旦置いといて、次はサムネイル画像も作って。", "一旦置いといて、次はサムネイル画像も作って。")]
+    [InlineData("試してみる。変な候補", "。", "。")]
+    public void TrimTypedOverlap_drops_repeated_draft_text(string typed, string suggestion, string expected) =>
+        Assert.Equal(expected, PersonalContextBuilder.TrimTypedOverlap(suggestion, typed));
 }

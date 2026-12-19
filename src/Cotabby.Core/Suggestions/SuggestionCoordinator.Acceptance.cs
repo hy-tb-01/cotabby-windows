@@ -266,6 +266,7 @@ public sealed partial class SuggestionCoordinator
             // A changed title is left for the watch to see, which drops the suggestion.
             if (_sessionField is { } offeredIn && FocusIdentity(after) != FocusIdentity(offeredIn)) return;
             _sessionField = after;
+            _shownPrecedingLength = after.PrecedingText.Length;
             _overlay.Show(live.VisibleText, after.CaretRect, StyleFor(after, live.Correction), after);
         });
     }

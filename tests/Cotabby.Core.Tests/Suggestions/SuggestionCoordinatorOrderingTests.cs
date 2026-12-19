@@ -280,6 +280,29 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
     }
 
     [Fact]
+    public async Task BackspacingPastWhereTheSuggestionStood_AsksAfresh()
+    {
+        Engine.Completion = r => r.Prefix switch
+        {
+            "hello" => " world again",
+            "hello wo" => "rds matter",
+            _ => "",
+        };
+        Type("hello");
+        await Shown(" world again");
+        Type(" wor");
+        await Shown("ld again");
+        Engine.Requests.Clear();
+
+        // Deleting into what the suggestion had offered turns it down, so it is not brought back.
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text("hello wo"));
+
+        await Shown("rds matter");
+        Assert.Contains(Engine.Requests, r => r.Prefix == "hello wo");
+    }
+
+    [Fact]
     public async Task ABroughtBackSuggestion_IsDrawnInTheHostsFont()
     {
         Focus.HostFontName = "Segoe UI";

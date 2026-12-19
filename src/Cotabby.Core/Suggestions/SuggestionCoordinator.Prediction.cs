@@ -162,6 +162,10 @@ public sealed partial class SuggestionCoordinator
         }
 
         string preceding = field.PrecedingText;
+        _logger.LogDebug(
+            "Request {ReqId} reads {Process}: caret {Caret} of {Length}, before the caret \"{Tail}\".",
+            requestId, field.ProcessName, field.CaretOffset, field.Text.Length,
+            LogText.Escape(preceding.Length > 40 ? preceding[^40..] : preceding));
         if (await HandleTypoAsync(requestId, settings, field, sequence, ct).ConfigureAwait(false)) return null;
         // A completion inside a token would duplicate or splice what follows the caret.
         if (!SuggestionRequestFactory.ShouldGenerate(preceding, field.TrailingText, settings.SuggestWithinWords))
@@ -324,6 +328,9 @@ public sealed partial class SuggestionCoordinator
     private async Task<bool> TryRestoreAnchorAsync(
         string requestId, SuggestionSettings settings, FocusedField field, long sequence, CancellationToken ct)
     {
+        // Deleting back past where the last suggestion stood turns down what was there, so a fresh
+        // suggestion is asked for instead of one remembered from earlier.
+        if (_lastKeyDeleted && field.PrecedingText.Length < _shownPrecedingLength) return false;
         string identity = FocusIdentity(field);
         if (_anchors.Remainder(identity, field.PrecedingText) is not { Length: > 0 } remainder) return false;
         if (TrailingDuplicationFilter.DuplicatesTrailingText(remainder, field.TrailingText)) return false;

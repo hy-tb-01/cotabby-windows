@@ -145,6 +145,12 @@ public sealed partial class SuggestionCoordinator : IAsyncDisposable
     // most likely their own text or a chat reply streaming above, not another conversation.
     private long _lastTypedAt;
 
+    // Set on the UI context and read by requests on the pool. Deleting back past where the last
+    // suggestion stood turns down the text the user had, so the remembered suggestion it lands on
+    // is not offered again. Deleting only what was typed after it, as a typo, still brings it back.
+    private volatile bool _lastKeyDeleted;
+    private volatile int _shownPrecedingLength;
+
     /// <summary>
     /// How long after a key or an accept a change of the screen text leaves the visible suggestion
     /// alone. Zero restores upstream's behavior of asking again on every change.
