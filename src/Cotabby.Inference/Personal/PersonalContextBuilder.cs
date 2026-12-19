@@ -12,7 +12,11 @@ internal sealed record Turn(bool FromAssistant, string Text);
 /// <summary>A conversation the writer held with an agent, oldest turn first.</summary>
 internal sealed record Transcript(IReadOnlyList<Turn> Turns, string Title, DateTime At);
 
-/// <summary>Where each agent keeps its conversations on this PC.</summary>
+/// <summary>
+/// Where each agent keeps its conversations on this PC, and the scope config: a JSON file whose
+/// <c>work</c> array lists folder names whose conversations must never be read. Its path comes
+/// from the <c>COTABBY_SCOPE_CONFIG</c> environment variable; with none set, nothing is left out.
+/// </summary>
 public sealed record PersonalSources(
     string ClaudeProjects,
     string CodexSessions,
@@ -20,6 +24,8 @@ public sealed record PersonalSources(
     string AntigravitySummaries,
     string ScopeConfig)
 {
+    public const string ScopeConfigVariable = "COTABBY_SCOPE_CONFIG";
+
     public static PersonalSources ForCurrentUser()
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -28,8 +34,7 @@ public sealed record PersonalSources(
             Path.Combine(home, ".codex", "sessions"),
             Path.Combine(home, ".codex", "session_index.jsonl"),
             Path.Combine(home, ".gemini", "antigravity", "conversation_summaries.db"),
-            Environment.GetEnvironmentVariable("COTABBY_SCOPE_CONFIG")
-                ?? @"E:\ClaudeCode\Obsidian\scripts\scope_config.json");
+            Environment.GetEnvironmentVariable(ScopeConfigVariable) ?? "");
     }
 }
 
@@ -171,8 +176,8 @@ public sealed partial class PersonalContextBuilder
                             _corpusBuiltAt = DateTime.UtcNow;
                         }
                         _logger.LogInformation(
-                            "Personal context: {Samples} voice samples and {Pairs} reply examples loaded.",
-                            built.Samples.Count, built.Pairs.Count);
+                            "Personal context: {Samples} voice samples and {Pairs} reply examples loaded; {Work} work folders left out.",
+                            built.Samples.Count, built.Pairs.Count, built.WorkNames.Count);
                     }
                     catch (Exception ex)
                     {
@@ -302,6 +307,7 @@ public sealed partial class PersonalContextBuilder
 
     internal static IReadOnlyList<string> LoadWorkNames(string scopeConfig)
     {
+        if (scopeConfig.Length == 0) return [];
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(scopeConfig));
