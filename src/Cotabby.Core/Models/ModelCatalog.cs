@@ -51,7 +51,7 @@ public static class ModelCatalog
         {
             Id = "tabby-2-mini",
             DisplayName = "Cotabby Mini",
-            Subtitle = "A solid everyday balance · 1.3 GB",
+            Subtitle = "普段使いにちょうどいいバランス · 1.3 GB",
             DownloadUrl = HfUrl("mradermacher/Qwen3.5-2B-Base-i1-GGUF", "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),
             ApproxSizeBytes = 1_274_397_056,
             ContextLength = 4096,
@@ -60,7 +60,7 @@ public static class ModelCatalog
         {
             Id = "tabby-2-nano",
             DisplayName = "Cotabby Nano",
-            Subtitle = "Fastest, for older or low-memory PCs · 0.6 GB",
+            Subtitle = "最速。古いPCやメモリが少ないPC向け · 0.6 GB",
             DownloadUrl = HfUrl("mradermacher/Qwen3.5-0.8B-Base-i1-GGUF", "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"),
             ApproxSizeBytes = 629_744_512,
             ContextLength = 4096,
@@ -69,7 +69,7 @@ public static class ModelCatalog
         {
             Id = "tabby-2-base",
             DisplayName = "Cotabby Base",
-            Subtitle = "Higher-quality suggestions · 3.9 GB",
+            Subtitle = "より高品質な候補 · 3.9 GB",
             DownloadUrl = HfUrl("mradermacher/gemma-4-E2B-i1-GGUF", "gemma-4-E2B.i1-Q6_K.gguf"),
             ApproxSizeBytes = 3_845_328_608,
             ContextLength = 4096,
@@ -78,7 +78,7 @@ public static class ModelCatalog
         {
             Id = "tabby-2-pro",
             DisplayName = "Cotabby Pro",
-            Subtitle = "Best quality, needs 16 GB of memory · 5.3 GB",
+            Subtitle = "最高品質。メモリ16 GBが必要 · 5.3 GB",
             DownloadUrl = HfUrl("mradermacher/gemma-4-E4B-i1-GGUF", "gemma-4-E4B.i1-Q4_K_M.gguf"),
             ApproxSizeBytes = 5_335_274_240,
             ContextLength = 4096,

@@ -28,11 +28,11 @@ public sealed record PauseState(DateTimeOffset? Until)
 
     public static string MenuLabel(PauseDuration duration) => duration switch
     {
-        PauseDuration.FifteenMinutes => "Pause for 15 Minutes",
-        PauseDuration.ThirtyMinutes => "Pause for 30 Minutes",
-        PauseDuration.OneHour => "Pause for 1 Hour",
-        PauseDuration.UntilTomorrow => "Pause Until Tomorrow",
-        _ => "Pause Until I Turn It Back On",
+        PauseDuration.FifteenMinutes => "15分間一時停止",
+        PauseDuration.ThirtyMinutes => "30分間一時停止",
+        PauseDuration.OneHour => "1時間一時停止",
+        PauseDuration.UntilTomorrow => "明日まで一時停止",
+        _ => "再開するまで一時停止",
     };
 
     public bool IsActive(DateTimeOffset now) => Until is null || Until > now;
@@ -40,12 +40,12 @@ public sealed record PauseState(DateTimeOffset? Until)
     public string? StatusText(DateTimeOffset now)
     {
         if (!IsActive(now)) return null;
-        if (Until is not { } until) return "Paused until enabled";
-        if (until == StartOfTomorrow(now)) return "Paused until tomorrow";
+        if (Until is not { } until) return "再開するまで一時停止中";
+        if (until == StartOfTomorrow(now)) return "明日まで一時停止中";
         var local = until.ToLocalTime();
         return local.Date == now.ToLocalTime().Date
-            ? $"Paused until {local:t}"
-            : $"Paused until {local:MMM d}, {local:t}";
+            ? $"{local:t}まで一時停止中"
+            : $"{local:M'月'd'日'} {local:t}まで一時停止中";
     }
 
     private static DateTimeOffset StartOfTomorrow(DateTimeOffset now)

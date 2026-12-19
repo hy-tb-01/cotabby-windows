@@ -1,7 +1,7 @@
 <Window x:Class="Cotabby.App.UI.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cotabby Settings"
+        Title="Cotabby 設定"
         Width="900"
         Height="660"
         MinWidth="760"
@@ -54,7 +54,7 @@
                 BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Style="{StaticResource Input}"
-                         Tag="Search settings" Margin="12,12,12,6" TextChanged="OnSearchChanged" />
+                         Tag="設定を検索" Margin="12,12,12,6" TextChanged="OnSearchChanged" />
                 <ListBox x:Name="NavList" Background="Transparent" BorderThickness="0"
                          Margin="0,0,0,10" SelectionChanged="OnNavChanged"
                          ItemContainerStyle="{StaticResource NavItem}"

@@ -13,7 +13,7 @@ namespace Cotabby.App.UI.Controls;
 /// </summary>
 public sealed partial class KeyRecorder : Button
 {
-    private const string Prompt = "Press a key…";
+    private const string Prompt = "キーを押してください…";
     private const uint MAPVK_VK_TO_CHAR = 2;
 
     private static readonly Dictionary<Key, string> NamedKeys = new()
@@ -117,14 +117,14 @@ public sealed partial class KeyRecorder : Button
         // Shift alone still types the character, so it does not make a letter safe to bind.
         if (TypesLetterOrDigit(key) && (modifiers & ~KeyModifiers.Shift) == KeyModifiers.None)
         {
-            Content = "Add Ctrl, Alt or Win";
+            Content = "Ctrl、Alt、Winのいずれかを加えてください";
             return;
         }
 
         var binding = new KeyBinding(KeyInterop.VirtualKeyFromKey(key), modifiers, Label(key, modifiers));
         if (Conflict?.Invoke(binding) is { } owner)
         {
-            Content = $"Used by {owner}";
+            Content = $"{owner}で使用中";
             return;
         }
         End();

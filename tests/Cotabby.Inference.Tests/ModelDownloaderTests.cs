@@ -220,7 +220,7 @@ public sealed class ModelDownloaderTests : IDisposable
 
         Assert.Equal(6, new FileInfo(FinalPath + ".part").Length);
         Assert.Equal(new ModelDownloadState.Paused(0.5), ModelDownloader.StateOnDisk(_model));
-        Assert.Equal("Paused (50%)", ModelDownloader.StateOnDisk(_model).StatusText);
+        Assert.Equal("一時停止中(50%)", ModelDownloader.StateOnDisk(_model).StatusText);
     }
 
     [Fact]
@@ -657,14 +657,14 @@ public sealed class DownloadProgressTests
     [Fact]
     public void StatusText_MatchesUpstream()
     {
-        Assert.Equal("Downloading 42% (12.3 MB/s · ETA 1m 15s)",
+        Assert.Equal("ダウンロード中 42%(12.3 MB/s · 残り 1m 15s)",
             new ModelDownloadState.Downloading(0.42, "12.3 MB/s", "1m 15s").StatusText);
-        Assert.Equal("Downloading 42% (12.3 MB/s)", new ModelDownloadState.Downloading(0.42, "12.3 MB/s").StatusText);
-        Assert.Equal("Downloading 42%", new ModelDownloadState.Downloading(0.42).StatusText);
-        Assert.Equal("Downloading", new ModelDownloadState.Downloading(null).StatusText);
-        Assert.Equal("Paused (7%)", new ModelDownloadState.Paused(0.07).StatusText);
-        Assert.Equal("Not installed", new ModelDownloadState.Idle().StatusText);
-        Assert.Equal("Installed", new ModelDownloadState.Downloaded().StatusText);
+        Assert.Equal("ダウンロード中 42%(12.3 MB/s)", new ModelDownloadState.Downloading(0.42, "12.3 MB/s").StatusText);
+        Assert.Equal("ダウンロード中 42%", new ModelDownloadState.Downloading(0.42).StatusText);
+        Assert.Equal("ダウンロード中", new ModelDownloadState.Downloading(null).StatusText);
+        Assert.Equal("一時停止中(7%)", new ModelDownloadState.Paused(0.07).StatusText);
+        Assert.Equal("未インストール", new ModelDownloadState.Idle().StatusText);
+        Assert.Equal("インストール済み", new ModelDownloadState.Downloaded().StatusText);
     }
 
     [Fact]
@@ -673,7 +673,7 @@ public sealed class DownloadProgressTests
         var state = ModelDownloadState.From(
             new ModelDownloader.Progress(42 * MB, 100 * MB, 12.3 * MB, TimeSpan.FromSeconds(75)));
 
-        Assert.Equal("Downloading 42% (12.3 MB/s · ETA 1m 15s)", state.StatusText);
+        Assert.Equal("ダウンロード中 42%(12.3 MB/s · 残り 1m 15s)", state.StatusText);
         Assert.Equal(0.42, state.ProgressFraction);
     }
 

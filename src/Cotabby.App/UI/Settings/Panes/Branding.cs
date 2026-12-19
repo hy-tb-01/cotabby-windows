@@ -18,7 +18,7 @@ internal static class Branding
         var name = Ui.Text("Cotabby");
         name.FontSize = 20;
         name.FontWeight = FontWeights.SemiBold;
-        var version = Ui.Text($"Version {Version}", "Caption");
+        var version = Ui.Text($"バージョン {Version}", "Caption");
         version.Margin = new Thickness(10, 3, 0, 0);
         version.VerticalAlignment = VerticalAlignment.Center;
 

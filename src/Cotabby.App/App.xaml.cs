@@ -41,7 +41,7 @@ public partial class App : Application
         {
             _singleInstance.Dispose();
             _singleInstance = null;
-            MessageBox.Show("Cotabby is already running. Check the system tray.",
+            MessageBox.Show("Cotabbyはすでに起動しています。タスクトレイを確認してください。",
                 "Cotabby", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
@@ -63,7 +63,7 @@ public partial class App : Application
             // Without a host there is no tray icon to quit from, so the process must not linger.
             string? logged = Log(ex, "Cotabby failed to start.");
             MessageBox.Show(
-                $"Cotabby could not start: {ex.Message}" + (logged is null ? "" : $"\n\nDetails are in {logged}"),
+                $"Cotabbyを起動できませんでした: {ex.Message}" + (logged is null ? "" : $"\n\n詳細は {logged} にあります。"),
                 "Cotabby", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;

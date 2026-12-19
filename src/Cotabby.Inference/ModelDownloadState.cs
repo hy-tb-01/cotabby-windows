@@ -28,15 +28,15 @@ public abstract record ModelDownloadState
 
     public string StatusText => this switch
     {
-        Idle => "Not installed",
+        Idle => "未インストール",
         Downloading { Progress: { } p, Speed: { } speed, Eta: { } eta } =>
-            $"Downloading {Percent(p)}% ({speed} · ETA {eta})",
-        Downloading { Progress: { } p, Speed: { } speed } => $"Downloading {Percent(p)}% ({speed})",
-        Downloading { Progress: { } p } => $"Downloading {Percent(p)}%",
-        Downloading => "Downloading",
-        Paused { Progress: { } p } => $"Paused ({Percent(p)}%)",
-        Paused => "Paused",
-        Downloaded => "Installed",
+            $"ダウンロード中 {Percent(p)}%({speed} · 残り {eta})",
+        Downloading { Progress: { } p, Speed: { } speed } => $"ダウンロード中 {Percent(p)}%({speed})",
+        Downloading { Progress: { } p } => $"ダウンロード中 {Percent(p)}%",
+        Downloading => "ダウンロード中",
+        Paused { Progress: { } p } => $"一時停止中({Percent(p)}%)",
+        Paused => "一時停止中",
+        Downloaded => "インストール済み",
         Failed failed => failed.Message,
         _ => "",
     };

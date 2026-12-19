@@ -37,7 +37,7 @@ internal sealed class Sparkline : FrameworkElement
         set => SetValue(MutedProperty, value);
     }
 
-    public string EmptyMessage { get; set; } = "Collecting…";
+    public string EmptyMessage { get; set; } = "取得中…";
 
     /// <summary>Formats the top of the scale, shown in the corner.</summary>
     public Func<double, string> ScaleFormat { get; set; } = value => value.ToString("N0", CultureInfo.CurrentCulture);

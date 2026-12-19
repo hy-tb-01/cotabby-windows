@@ -212,7 +212,7 @@ public sealed class TypingHistoryStoreTests : IDisposable
         Assert.Equal(6, store.RecordCount);
         await store.ImportCotypistExportAsync(path);
         Assert.Equal(6, store.RecordCount);
-        Assert.Equal("Imported 0 entries (6 were already in your history).", store.LastImportMessage);
+        Assert.Equal("0 件を取り込みました(6 件はすでに履歴にありました)。", store.LastImportMessage);
 
         var request = Request("Thanks!\nBest regards, ");
         await WaitUntil(() => store.PhraseContinuation(request, usesEndpoint: false) is not null);

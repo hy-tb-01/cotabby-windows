@@ -277,17 +277,17 @@ public sealed class AppHost : IAsyncDisposable
     /// <summary>Whether suggestions can appear right now, and why not when they cannot.</summary>
     public (bool Ready, string Text) Status()
     {
-        if (!Settings.Enabled) return (false, "Cotabby is off");
+        if (!Settings.Enabled) return (false, "Cotabbyはオフです");
         if (Settings.Pause?.StatusText(DateTimeOffset.Now) is { } paused) return (false, paused);
         if (Settings.Engine == EngineKind.Endpoint)
         {
             return Settings.EndpointModel.Length > 0
-                ? (true, $"Ready · {Settings.EndpointModel}")
-                : (false, "No endpoint model selected");
+                ? (true, $"準備完了 · {Settings.EndpointModel}")
+                : (false, "エンドポイントのモデルが選ばれていません");
         }
         return Runtime is { IsReady: true, ActiveModel: { } model }
-            ? (true, $"Ready · {model.DisplayName}")
-            : (false, "No model loaded");
+            ? (true, $"準備完了 · {model.DisplayName}")
+            : (false, "モデルが読み込まれていません");
     }
 
     private void RecordRequest(int latencyMs)

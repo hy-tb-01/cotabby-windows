@@ -16,7 +16,7 @@ internal static class HomePane
         var status = new StatusLine();
         var words = Ui.Text("", "Mono");
         // The switch sits beside the status, as on upstream's power card.
-        var enabled = new CheckBox { ToolTip = "Turn Cotabby on or off everywhere" }.Styled("Toggle");
+        var enabled = new CheckBox { ToolTip = "すべての場所でCotabbyをオン/オフにします" }.Styled("Toggle");
         enabled.Click += (_, _) => context.Change(s => s.Enabled = enabled.IsChecked == true);
         context.OnRefresh(() =>
         {
@@ -26,17 +26,17 @@ internal static class HomePane
             words.Text = $"{context.Host.Coordinator.Metrics.WordsAccepted:N0}";
         });
 
-        return new SettingsPane("Home", "\uE80F", "Overview and status",
-            new SettingsCard(null, Rows.Custom(Branding.Identity("Write faster, everywhere you type."))),
-            new SettingsCard("Status",
+        return new SettingsPane("ホーム", "\uE80F", "概要と状態",
+            new SettingsCard(null, Rows.Custom(Branding.Identity("どこで入力しても、もっと速く書ける。"))),
+            new SettingsCard("状態",
                 r.Labeled("Cotabby",
-                    "Suggests the next words as you type in any app. Press your accept key to take them. "
-                    + "The switch turns it on or off everywhere.",
+                    "どのアプリで入力していても、次の単語を候補として表示します。確定キーを押すと取り込めます。"
+                    + "スイッチで、すべての場所のオン/オフを切り替えます。",
                     Ui.Across(status, enabled))
-                    .Tagged("enable disable on off toggle pause resume active status power"),
-                r.Labeled("Words Completed", "Words you have accepted from suggestions so far.", words)),
-            new SettingsCard("Quick Settings", Rows.Custom(QuickLinks(context, otherPanes))),
-            new SettingsCard("Macros", Rows.Custom(MacroReference())));
+                    .Tagged("enable disable on off toggle pause resume active status power ホーム 状態 有効 無効 オン オフ"),
+                r.Labeled("補完した語数", "これまでに候補から確定した語数です。", words)),
+            new SettingsCard("クイック設定", Rows.Custom(QuickLinks(context, otherPanes))),
+            new SettingsCard("マクロ", Rows.Custom(MacroReference())));
     }
 
     private static UniformGrid QuickLinks(SettingsContext context, IReadOnlyList<SettingsPane> panes)
@@ -70,7 +70,7 @@ internal static class HomePane
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
             MinHeight = 44,
-            Children = { chevron, Ui.Text("All macros") },
+            Children = { chevron, Ui.Text("すべてのマクロ") },
         };
         chevron.Margin = new Thickness(2, 0, 10, 0);
         var body = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 10) };

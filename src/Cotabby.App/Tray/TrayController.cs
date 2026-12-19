@@ -25,14 +25,14 @@ public sealed class TrayController : IDisposable
     private readonly TaskbarIcon _tray;
     private readonly MenuItem _statusItem = new() { IsEnabled = false };
     private readonly MenuItem _wordCountItem = new() { IsEnabled = false };
-    private readonly MenuItem _enabledItem = new() { Header = "Enabled", IsCheckable = true };
-    private readonly MenuItem _pauseMenu = new() { Header = "Pause" };
-    private readonly MenuItem _resumeItem = new() { Header = "Resume" };
-    private readonly MenuItem _clipboardItem = new() { Header = "Include Clipboard Context", IsCheckable = true };
-    private readonly MenuItem _screenItem = new() { Header = "Use Screen Context", IsCheckable = true };
-    private readonly MenuItem _engineMenu = new() { Header = "Engine" };
-    private readonly MenuItem _modelMenu = new() { Header = "Model" };
-    private readonly MenuItem _lengthMenu = new() { Header = "Completion length" };
+    private readonly MenuItem _enabledItem = new() { Header = "有効", IsCheckable = true };
+    private readonly MenuItem _pauseMenu = new() { Header = "一時停止" };
+    private readonly MenuItem _resumeItem = new() { Header = "再開" };
+    private readonly MenuItem _clipboardItem = new() { Header = "クリップボードを文脈に含める", IsCheckable = true };
+    private readonly MenuItem _screenItem = new() { Header = "画面を文脈に使う", IsCheckable = true };
+    private readonly MenuItem _engineMenu = new() { Header = "エンジン" };
+    private readonly MenuItem _modelMenu = new() { Header = "モデル" };
+    private readonly MenuItem _lengthMenu = new() { Header = "補完の長さ" };
     private readonly MenuItem _customLengthItem = new() { Tag = CustomLengthTag };
     private string? _statusOverride;
 
@@ -61,12 +61,12 @@ public sealed class TrayController : IDisposable
         if (!host.ScreenContextAvailable)
         {
             _screenItem.IsEnabled = false;
-            _screenItem.Header = "Use Screen Context (unavailable)";
-            _screenItem.ToolTip = "Windows has no text recognition language installed for your languages.";
+            _screenItem.Header = "画面を文脈に使う(利用不可)";
+            _screenItem.ToolTip = "お使いの言語に対応する文字認識(OCR)用の言語が、Windowsにインストールされていません。";
             ToolTipService.SetShowOnDisabled(_screenItem, true);
         }
 
-        foreach (var (engine, label) in new[] { (EngineKind.Local, "Local Model"), (EngineKind.Endpoint, "OpenAI-Compatible Endpoint") })
+        foreach (var (engine, label) in new[] { (EngineKind.Local, "ローカルモデル"), (EngineKind.Endpoint, "OpenAI互換エンドポイント") })
         {
             var item = new MenuItem { Header = label, Tag = engine.ToString() };
             item.Click += (_, _) => host.Update(s => s.Engine = engine);
@@ -87,14 +87,14 @@ public sealed class TrayController : IDisposable
         _customLengthItem.Click += (_, _) => host.Update(s => s.UseCustomWordRange = true);
         _lengthMenu.Items.Add(_customLengthItem);
 
-        var settingsItem = new MenuItem { Header = "Settings…" };
+        var settingsItem = new MenuItem { Header = "設定…" };
         settingsItem.Click += (_, _) => SettingsWindow.ShowOrFocus(host);
-        var welcomeItem = new MenuItem { Header = "Run welcome again…" };
+        var welcomeItem = new MenuItem { Header = "ウェルカム画面をもう一度表示…" };
         welcomeItem.Click += (_, _) => WelcomeWindow.ShowFor(host);
-        var reportItem = new MenuItem { Header = "Report a Bug…" };
+        var reportItem = new MenuItem { Header = "不具合を報告…" };
         reportItem.Click += (_, _) => BugReport.Open(host);
         var versionItem = new MenuItem { Header = $"Cotabby {Branding.Version}", IsEnabled = false };
-        var quitItem = new MenuItem { Header = "Quit Cotabby" };
+        var quitItem = new MenuItem { Header = "Cotabbyを終了" };
         quitItem.Click += (_, _) => Application.Current.Shutdown();
 
         var menu = new ContextMenu();
@@ -139,7 +139,7 @@ public sealed class TrayController : IDisposable
         _tray.ToolTipText = $"Cotabby · {_statusItem.Header}";
 
         long words = _host.Coordinator.Metrics.WordsAccepted;
-        _wordCountItem.Header = $"{words:N0} words completed";
+        _wordCountItem.Header = $"確定した語数: {words:N0}語";
         _wordCountItem.Visibility = Ui.Shown(settings.ShowTrayWordCount && words > 0);
 
         _enabledItem.IsChecked = settings.Enabled;
@@ -155,7 +155,7 @@ public sealed class TrayController : IDisposable
         if (local && (menuOpen || _modelMenu.Items.Count == 0)) RebuildModelMenu();
 
         var (low, high) = WordCountPreset.Clamp(settings.CustomLowWords, settings.CustomHighWords);
-        _customLengthItem.Header = $"Custom ({low}–{high} words)";
+        _customLengthItem.Header = $"カスタム({low}〜{high}語)";
         Check(_lengthMenu, settings.UseCustomWordRange ? CustomLengthTag : settings.CompletionLengthPreset);
     }
 
@@ -172,7 +172,7 @@ public sealed class TrayController : IDisposable
         // The check follows the model that actually runs, which power switching may have chosen.
         Check(_modelMenu, _host.EffectiveModelId);
 
-        var folderItem = new MenuItem { Header = "Open Models Folder" };
+        var folderItem = new MenuItem { Header = "モデルフォルダーを開く" };
         folderItem.Click += (_, _) => EnginePane.OpenModelsFolder();
         _modelMenu.Items.Add(new Separator());
         _modelMenu.Items.Add(folderItem);

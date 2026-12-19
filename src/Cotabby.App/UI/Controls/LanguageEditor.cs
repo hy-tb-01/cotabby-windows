@@ -19,7 +19,7 @@ internal sealed class LanguageEditor : StackPanel
     public LanguageEditor(AppHost host)
     {
         _host = host;
-        _addBox = Ui.AddBox("Add a language, e.g. German", Add);
+        _addBox = Ui.AddBox("言語を追加(例: German)", Add);
         Children.Add(_chosen);
         Children.Add(_addBox);
         Children.Add(_suggestions);

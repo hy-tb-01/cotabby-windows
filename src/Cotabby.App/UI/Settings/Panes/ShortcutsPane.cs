@@ -8,30 +8,30 @@ namespace Cotabby.App.UI.Settings.Panes;
 
 internal static class ShortcutsPane
 {
-    public static SettingsPane Build(Rows r) => new("Shortcuts", "\uE765", "Keys that accept suggestions",
-        new SettingsCard("Keys",
-            r.Shortcut(GlobalShortcut.AcceptWord, "Insert the next word of the suggestion.")
-                .Tagged("tab key keybind binding hotkey next word"),
-            r.Shortcut(GlobalShortcut.AcceptAll, "Insert the whole remaining suggestion in one keystroke.")
-                .Tagged("accept all full complete whole everything keybind binding hotkey"),
-            r.Toggle("Double Tap to Accept Entire Suggestion",
-                "Press the Accept Word key twice quickly to insert the whole suggestion. "
-                + "A single press still inserts the next word.",
+    public static SettingsPane Build(Rows r) => new("ショートカット", "\uE765", "候補を確定するキー",
+        new SettingsCard("キー",
+            r.Shortcut(GlobalShortcut.AcceptWord, "候補の次の単語を挿入します。")
+                .Tagged("tab key keybind binding hotkey next word キー 単語 次の単語 ショートカット"),
+            r.Shortcut(GlobalShortcut.AcceptAll, "残りの候補をまとめて1キーで挿入します。")
+                .Tagged("accept all full complete whole everything keybind binding hotkey 全部 すべて 全文 キー"),
+            r.Toggle("ダブルタップで候補全体を確定",
+                "「単語を確定」キーをすばやく2回押すと、候補全体を挿入します。"
+                + "1回だけ押した場合は、これまでどおり次の単語を挿入します。",
                 // It is a double press of Accept Word, so it needs that key.
                 s => s.DoubleTapAcceptsAll && s.AcceptWord.IsBound,
                 (s, v) => s.DoubleTapAcceptsAll = v && s.AcceptWord.IsBound)
-                .Tagged("double-tap twice tab tab press twice accept all"),
+                .Tagged("double-tap twice tab tab press twice accept all ダブルタップ 2回 全部 確定"),
             r.Shortcut(GlobalShortcut.Toggle,
-                "Turn Cotabby on or off from anywhere without opening the system tray.")
-                .Tagged("global on off hotkey pause enable disable keybind binding")),
-        new SettingsCard("Per-App Shortcuts",
-            Rows.Note("Give a specific app its own accept key, disable an accept action there, "
-                + "or keep inheriting the global shortcut."),
+                "タスクトレイを開かずに、どこからでもCotabbyのオン/オフを切り替えます。")
+                .Tagged("global on off hotkey pause enable disable keybind binding グローバル オン オフ 一時停止 有効 無効")),
+        new SettingsCard("アプリ別ショートカット",
+            Rows.Note("特定のアプリに専用の確定キーを割り当てたり、そのアプリでは確定操作を無効にしたり、"
+                + "全体のショートカットをそのまま使ったりできます。"),
             Rows.Custom(r.List(s => s.ShortcutOverrides, entry => Override(r.Context, entry),
-                "No per-app shortcuts. Cotabby uses the global accept keys everywhere.")),
-            r.Stacked("Add an App", "Enter the process name of the app, such as notepad.",
+                "アプリ別ショートカットはありません。どのアプリでも全体の確定キーを使います。")),
+            r.Stacked("アプリを追加", "アプリのプロセス名を入力してください(例: notepad)。",
                 Ui.AddBox(AppsPane.ProcessNameHint, name => AddOverride(r.Context, name)))
-                .Tagged("per app override process accept key")));
+                .Tagged("per app override process accept key アプリ別 プロセス 上書き 確定キー")));
 
     private static void AddOverride(SettingsContext context, string name)
     {
@@ -54,7 +54,7 @@ internal static class ShortcutsPane
         });
 
         var name = new TextBlock { Text = entry.ProcessName, FontSize = 13, FontWeight = FontWeights.SemiBold };
-        var remove = Ui.Button("Remove", () => Replace(null));
+        var remove = Ui.Button("削除", () => Replace(null));
         DockPanel.SetDock(remove, Dock.Right);
         name.VerticalAlignment = VerticalAlignment.Center;
 
@@ -85,14 +85,14 @@ internal static class ShortcutsPane
         recorder.Recorded += binding => set(binding);
         recorder.Show(key switch
         {
-            null => $"Uses global ({global.LabelFor(context.Settings, entry.ProcessName)})",
-            { IsBound: false } => "Disabled",
+            null => $"全体の設定を使用 ({global.LabelFor(context.Settings, entry.ProcessName)})",
+            { IsBound: false } => "無効",
             { } bound => bound.Label,
         });
 
-        var inherit = Ui.Button("Inherit", () => set(null));
+        var inherit = Ui.Button("全体に合わせる", () => set(null));
         inherit.IsEnabled = key is not null;
-        var disable = Ui.Button("Disable", () => set(KeyBinding.Unbound));
+        var disable = Ui.Button("無効にする", () => set(KeyBinding.Unbound));
         disable.IsEnabled = key is not { IsBound: false };
 
         var buttons = Ui.Across(recorder, inherit, disable);

@@ -11,38 +11,38 @@ internal static class AboutPane
 
     private static readonly (string Name, string Role)[] Acknowledgements =
     [
-        ("llama.cpp", "Runs the local models."),
-        ("LLamaSharp", "Connects Cotabby to llama.cpp."),
-        ("gemoji", "The emoji names and keywords behind the emoji picker."),
-        ("SymSpell", "Fast spelling correction."),
-        ("H.NotifyIcon", "The system tray icon."),
+        ("llama.cpp", "ローカルモデルを実行します。"),
+        ("LLamaSharp", "Cotabbyとllama.cppをつなぎます。"),
+        ("gemoji", "絵文字ピッカーで使う絵文字の名前とキーワードです。"),
+        ("SymSpell", "高速なスペル修正です。"),
+        ("H.NotifyIcon", "タスクトレイのアイコンです。"),
     ];
 
-    public static SettingsPane Build(Rows r) => new("About", "\uE946", "Version, source, and licenses",
-        new SettingsCard(null, Rows.Custom(Branding.Identity("Local Windows AI Autocomplete"))),
-        new SettingsCard("Resources",
-            r.Action("Cotabby for Windows", WindowsRepository, "Open", () => Ui.OpenUrl(WindowsRepository))
-                .Tagged("github repo repository source code git issues contribute open source"),
-            r.Action("Cotabby for macOS", "The original app this is a port of. " + UpstreamRepository, "Open",
+    public static SettingsPane Build(Rows r) => new("このアプリについて", "\uE946", "バージョン、ソース、ライセンス",
+        new SettingsCard(null, Rows.Custom(Branding.Identity("ローカルで動くWindows向けAI補完"))),
+        new SettingsCard("リソース",
+            r.Action("Cotabby for Windows", WindowsRepository, "開く", () => Ui.OpenUrl(WindowsRepository))
+                .Tagged("github repo repository source code git issues contribute open source ソースコード リポジトリ オープンソース"),
+            r.Action("Cotabby for macOS", "移植元のオリジナルアプリです。" + UpstreamRepository, "開く",
                 () => Ui.OpenUrl(UpstreamRepository))
-                .Tagged("github repo repository source code upstream mac original"),
-            r.Labeled("License", "Cotabby is free and open source software.", Ui.Text("GNU AGPL v3.0", "Caption"))
-                .Tagged("licence agpl gnu open source legal")),
-        new SettingsCard("Support",
-            r.Action("Report a Problem",
-                "Open a new GitHub issue with your Windows, Cotabby, engine and model details filled in. "
-                + "Nothing is sent until you submit it.",
-                "Report…", () => BugReport.Open(r.Context.Host))
-                .Tagged("bug issue feedback help support crash problem github contact")),
-        new SettingsCard("Uninstall",
-            r.Stacked("Uninstall",
-                "Quit Cotabby, turn off Open at Login, then delete the folder Cotabby runs from. "
-                + "To remove everything it saved, also delete these folders:",
+                .Tagged("github repo repository source code upstream mac original 元 オリジナル ソースコード"),
+            r.Labeled("ライセンス", "Cotabbyは無料のオープンソースソフトウェアです。", Ui.Text("GNU AGPL v3.0", "Caption"))
+                .Tagged("licence agpl gnu open source legal ライセンス 法的 オープンソース")),
+        new SettingsCard("サポート",
+            r.Action("問題を報告",
+                "Windows、Cotabby、エンジン、モデルの情報を入力済みの状態で、新しいGitHub Issueを開きます。"
+                + "送信するまで、何も送られません。",
+                "報告…", () => BugReport.Open(r.Context.Host))
+                .Tagged("bug issue feedback help support crash problem github contact 不具合 バグ 問題 報告 フィードバック サポート")),
+        new SettingsCard("アンインストール",
+            r.Stacked("アンインストール",
+                "Cotabbyを終了し、「ログオン時に起動」をオフにしてから、Cotabbyの実行フォルダーを削除してください。"
+                + "保存されたデータもすべて消す場合は、次のフォルダーも削除してください。",
                 DataFolders())
-                .Tagged("remove delete clean up data files folders appdata models settings")),
+                .Tagged("remove delete clean up data files folders appdata models settings 削除 アンインストール データ フォルダー")),
         new SettingsCard(null,
-            r.Stacked("Acknowledgements", "Third-party packages Cotabby ships with.", Credits())
-                .Tagged("licenses credits thanks attribution third party notices open source")));
+            r.Stacked("謝辞", "Cotabbyに同梱しているサードパーティ製パッケージです。", Credits())
+                .Tagged("licenses credits thanks attribution third party notices open source ライセンス 謝辞 クレジット サードパーティ")));
 
     /// <summary>The two folders Cotabby writes to, each with what it holds.</summary>
     private static StackPanel DataFolders()
@@ -50,8 +50,8 @@ internal static class AboutPane
         var panel = new StackPanel();
         foreach (var (folder, holds) in new[]
                  {
-                     (@"%APPDATA%\Cotabby", "Settings, the endpoint API key, emoji and request history."),
-                     (@"%LOCALAPPDATA%\Cotabby", "Downloaded models, typing history, logs and caches."),
+                     (@"%APPDATA%\Cotabby", "設定、エンドポイントのAPIキー、絵文字とリクエストの履歴。"),
+                     (@"%LOCALAPPDATA%\Cotabby", "ダウンロードしたモデル、入力履歴、ログ、キャッシュ。"),
                  })
         {
             var path = Ui.Text(folder, "Mono");

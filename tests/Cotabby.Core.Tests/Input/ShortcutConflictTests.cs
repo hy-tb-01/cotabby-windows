@@ -18,7 +18,7 @@ public sealed class ShortcutConflictTests
 
     [Fact]
     public void Global_ReportsTheActionOwningTheKey() =>
-        Assert.Equal("Accept Entire Suggestion",
+        Assert.Equal("候補をすべて確定",
             ShortcutConflicts.Global(Defaults(), ShortcutAction.Toggle, KeyBinding.Backtick));
 
     [Fact]
@@ -54,23 +54,23 @@ public sealed class ShortcutConflictTests
     {
         var bindings = Defaults(overrides: new PerAppShortcutOverride { ProcessName = "notepad", AcceptAll = Space });
 
-        Assert.Equal("Accept Entire Suggestion",
+        Assert.Equal("候補をすべて確定",
             ShortcutConflicts.PerApp(bindings, "Notepad", ShortcutAction.AcceptWord, Space));
     }
 
     [Fact]
     public void PerApp_FlagsTheInheritedAcceptAllKey() =>
-        Assert.Equal("Accept Entire Suggestion",
+        Assert.Equal("候補をすべて確定",
             ShortcutConflicts.PerApp(Defaults(), "notepad", ShortcutAction.AcceptWord, KeyBinding.Backtick));
 
     [Fact]
     public void PerApp_FlagsTheInheritedAcceptWordKey() =>
-        Assert.Equal("Accept Word",
+        Assert.Equal("単語を確定",
             ShortcutConflicts.PerApp(Defaults(), "notepad", ShortcutAction.AcceptAll, KeyBinding.Tab));
 
     [Fact]
     public void PerApp_FlagsTheGlobalToggle() =>
-        Assert.Equal("Toggle Cotabby",
+        Assert.Equal("Cotabbyのオン/オフ",
             ShortcutConflicts.PerApp(Defaults(CtrlShiftSpace), "notepad", ShortcutAction.AcceptWord, CtrlShiftSpace));
 
     [Fact]

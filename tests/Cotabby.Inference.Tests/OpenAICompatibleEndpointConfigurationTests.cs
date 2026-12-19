@@ -69,14 +69,14 @@ public class OpenAICompatibleEndpointConfigurationTests
         Assert.Null(lan.DefaultOllamaGenerateUrl);
         Assert.Equal(OpenAICompatibleHostScope.LocalNetwork, lan.HostScope);
         Assert.Equal(
-            "Cotabby will send typed text and any enabled context to this server on your local network.",
+            "入力した文字と有効にした文脈を、ローカルネットワーク上のこのサーバーへ送ります。",
             lan.PrivacyWarning);
 
         var hosted = Configuration("https://models.example.com/custom/v1");
         Assert.Equal("https://models.example.com/custom/v1", hosted.BaseUrl.AbsoluteUri);
         Assert.Equal(OpenAICompatibleHostScope.PublicInternet, hosted.HostScope);
         Assert.Equal(
-            "This server is outside your PC. Typed text and any enabled context will leave your device.",
+            "このサーバーはPCの外にあります。入力した文字と有効にした文脈がPCの外へ送られます。",
             hosted.PrivacyWarning);
     }
 
@@ -133,10 +133,10 @@ public class OpenAICompatibleEndpointConfigurationTests
     [Fact]
     public void ConnectionState_SummaryPluralizesModelCountAndShowsTheFailure()
     {
-        Assert.Equal("Not connected", new OpenAICompatibleConnectionState.Idle().Summary);
-        Assert.Equal("Connecting…", new OpenAICompatibleConnectionState.Connecting().Summary);
-        Assert.Equal("Connected · 1 model", new OpenAICompatibleConnectionState.Ready(1).Summary);
-        Assert.Equal("Connected · 3 models", new OpenAICompatibleConnectionState.Ready(3).Summary);
+        Assert.Equal("未接続", new OpenAICompatibleConnectionState.Idle().Summary);
+        Assert.Equal("接続中…", new OpenAICompatibleConnectionState.Connecting().Summary);
+        Assert.Equal("接続済み · モデル 1 個", new OpenAICompatibleConnectionState.Ready(1).Summary);
+        Assert.Equal("接続済み · モデル 3 個", new OpenAICompatibleConnectionState.Ready(3).Summary);
         Assert.Equal("Timed out", new OpenAICompatibleConnectionState.Failed("Timed out").Summary);
     }
 

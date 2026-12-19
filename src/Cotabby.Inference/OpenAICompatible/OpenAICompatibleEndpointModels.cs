@@ -115,8 +115,8 @@ public sealed record OpenAICompatibleEndpointConfiguration
     {
         OpenAICompatibleHostScope.Loopback => null,
         OpenAICompatibleHostScope.LocalNetwork =>
-            "Cotabby will send typed text and any enabled context to this server on your local network.",
-        _ => "This server is outside your PC. Typed text and any enabled context will leave your device.",
+            "入力した文字と有効にした文脈を、ローカルネットワーク上のこのサーバーへ送ります。",
+        _ => "このサーバーはPCの外にあります。入力した文字と有効にした文脈がPCの外へ送られます。",
     };
 
     public static OpenAICompatibleHostScope HostScopeFor(string rawHost)
@@ -200,10 +200,10 @@ public abstract record OpenAICompatibleConnectionState
 
     public string Summary => this switch
     {
-        Idle => "Not connected",
-        Connecting => "Connecting…",
-        Ready { ModelCount: 1 } => "Connected · 1 model",
-        Ready ready => $"Connected · {ready.ModelCount} models",
+        Idle => "未接続",
+        Connecting => "接続中…",
+        Ready { ModelCount: 1 } => "接続済み · モデル 1 個",
+        Ready ready => $"接続済み · モデル {ready.ModelCount} 個",
         _ => ((Failed)this).Message,
     };
 }

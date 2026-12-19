@@ -121,7 +121,7 @@ public partial class SettingsWindow : Window
             // Title matches read as more relevant than a hit in the description or keywords.
             .OrderByDescending(match => match.Row.Title.Contains(query, StringComparison.OrdinalIgnoreCase));
         foreach (var (pane, row) in matches) list.Children.Add(Result(pane, row));
-        if (list.Children.Count == 0) list.Children.Add(Ui.Text($"No settings match \u201C{query}\u201D.", "Caption"));
+        if (list.Children.Count == 0) list.Children.Add(Ui.Text($"「{query}」に一致する設定はありません。", "Caption"));
         return list;
     }
 

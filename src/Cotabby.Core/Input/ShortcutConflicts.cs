@@ -21,9 +21,9 @@ public static class ShortcutConflicts
 {
     public static string Name(ShortcutAction action) => action switch
     {
-        ShortcutAction.AcceptWord => "Accept Word",
-        ShortcutAction.AcceptAll => "Accept Entire Suggestion",
-        _ => "Toggle Cotabby",
+        ShortcutAction.AcceptWord => "単語を確定",
+        ShortcutAction.AcceptAll => "候補をすべて確定",
+        _ => "Cotabbyのオン/オフ",
     };
 
     /// <summary>The name of another global shortcut already on <paramref name="candidate"/>, or null.</summary>

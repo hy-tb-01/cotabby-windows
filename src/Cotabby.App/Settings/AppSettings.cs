@@ -195,15 +195,15 @@ public sealed record WordCountPreset(string Id, string Title, (int Low, int High
 
     public static IReadOnlyList<WordCountPreset> All { get; } =
     [
-        new("very_short", "Very Short", (2, 4)),
-        new("short", "Short", (4, 7)),
-        new("medium", "Medium", (7, 12)),
-        new("long", "Long", (12, 20)),
+        new("very_short", "とても短い", (2, 4)),
+        new("short", "短い", (4, 7)),
+        new("medium", "普通", (7, 12)),
+        new("long", "長い", (12, 20)),
     ];
 
     public static WordCountPreset Default => All[3];
 
-    public string Label => $"{Range.Low}-{Range.High} words";
+    public string Label => $"{Range.Low}〜{Range.High} 語";
 
     public static WordCountPreset Find(string? id) => All.FirstOrDefault(p => p.Id == id) ?? Default;
 

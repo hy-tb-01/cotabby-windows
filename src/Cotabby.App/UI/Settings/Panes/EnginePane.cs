@@ -10,7 +10,7 @@ internal static class EnginePane
     /// <summary>An empty id means the power source does not change the model.</summary>
     private static (string Value, string Label)[] PowerModels =>
     [
-        ("", "Keep current model"),
+        ("", "現在のモデルを維持"),
         .. ModelCatalog.Available().Select(model => (model.Id, model.DisplayName)),
     ];
 
@@ -21,52 +21,52 @@ internal static class EnginePane
         context.OnRefresh(() =>
         {
             var runtime = context.Host.Runtime;
-            runtimeStatus.Set(runtime.IsReady, runtime.IsReady ? $"Ready · {runtime.ActiveModel?.DisplayName}" : "Not loaded");
+            runtimeStatus.Set(runtime.IsReady, runtime.IsReady ? $"準備完了 · {runtime.ActiveModel?.DisplayName}" : "未読み込み");
         });
 
-        return new SettingsPane("Engine & Model", "\uE950", "Choose the engine and models",
+        return new SettingsPane("エンジンとモデル", "\uE950", "エンジンとモデルを選択",
         [
-            new SettingsCard("Engine",
-                r.Combo("Engine",
-                    "Local model runs a downloaded model file on this PC. "
-                    + "Endpoint connects to an OpenAI-compatible server you manage.",
-                    [(EngineKind.Local, "Local model"), (EngineKind.Endpoint, "OpenAI-compatible endpoint")],
+            new SettingsCard("エンジン",
+                r.Combo("エンジン",
+                    "ローカルモデルは、ダウンロードしたモデルファイルをこのPC上で実行します。"
+                    + "エンドポイントは、自分で管理しているOpenAI互換サーバーに接続します。",
+                    [(EngineKind.Local, "ローカルモデル"), (EngineKind.Endpoint, "OpenAI互換エンドポイント")],
                     s => s.Engine, (s, v) => s.Engine = v)
-                    .Tagged("backend provider runtime local ollama openai compatible lm studio vllm on-device")),
-            new SettingsCard("Power",
-                r.Toggle("Switch Based on Power Source",
-                    "Use a different local model on battery and while plugged in. "
-                    + "For example, a small model on battery to save power and a larger one while charging.",
+                    .Tagged("backend provider runtime local ollama openai compatible lm studio vllm on-device エンジン ローカル エンドポイント モデル")),
+            new SettingsCard("電源",
+                r.Toggle("電源に応じて切り替え",
+                    "バッテリー駆動時と電源接続時で、使うローカルモデルを変えます。"
+                    + "たとえば、バッテリー時は小さいモデルで節電し、充電中は大きいモデルを使えます。",
                     s => s.PowerModelSwitching, (s, v) => s.PowerModelSwitching = v)
-                    .Tagged("battery plugged energy ac charger adaptive auto switch"),
-                r.Combo("On Battery", "Local model to use while on battery.", PowerModels,
+                    .Tagged("battery plugged energy ac charger adaptive auto switch 電源 バッテリー 切り替え 充電"),
+                r.Combo("バッテリー時", "バッテリー駆動中に使うローカルモデルです。", PowerModels,
                     s => s.BatteryModelId, (s, v) => s.BatteryModelId = v)
-                    .Tagged("unplugged low power energy saver model")
+                    .Tagged("unplugged low power energy saver model バッテリー 省電力 モデル")
                     .VisibleWhen(s => s.PowerModelSwitching),
-                r.Combo("Plugged In", "Local model to use while plugged in.", PowerModels,
+                r.Combo("電源接続時", "電源に接続している間に使うローカルモデルです。", PowerModels,
                     s => s.PluggedInModelId, (s, v) => s.PluggedInModelId = v)
-                    .Tagged("ac charger wall power wired model")
+                    .Tagged("ac charger wall power wired model 電源接続 充電 モデル")
                     .VisibleWhen(s => s.PowerModelSwitching)),
             .. Local(
-                new SettingsCard("Status",
-                    r.Labeled("Model Status", "Whether the local model is loaded and ready.", runtimeStatus)
-                        .Tagged("loaded ready runtime running health loading")),
-                new SettingsCard("Models",
-                    r.Stacked("Download Models",
-                        "Curated models you can download and run. Click a downloaded model to switch to it. "
-                        + "With power switching on, the pick is used on the current power source.",
+                new SettingsCard("状態",
+                    r.Labeled("モデルの状態", "ローカルモデルが読み込まれ、使える状態かどうかを表示します。", runtimeStatus)
+                        .Tagged("loaded ready runtime running health loading 状態 読み込み 準備完了 モデル")),
+                new SettingsCard("モデル",
+                    r.Stacked("モデルのダウンロード",
+                        "ダウンロードして実行できる厳選モデルです。ダウンロード済みのモデルをクリックすると切り替わります。"
+                        + "電源に応じた切り替えがオンの場合、選んだモデルは現在の電源状態用になります。",
                         new ModelList(context))
                         .Tagged("selected active choose current default catalog fetch install get library "
-                            + "delete remove add your own import gguf custom refresh rescan")),
-                new SettingsCard("Folder", ModelsFolder(r))),
+                            + "delete remove add your own import gguf custom refresh rescan モデル ダウンロード 削除 追加 インポート 更新")),
+                new SettingsCard("フォルダー", ModelsFolder(r))),
             .. new EndpointSection(r).Cards().Select(card => card.VisibleWhen(s => s.Engine == EngineKind.Endpoint)),
         ]);
     }
 
     /// <summary>The row that shows the models folder. The Advanced pane lists it too.</summary>
     public static SettingsRow ModelsFolder(Rows r) =>
-        r.Action("Models Folder", ModelCatalog.DefaultLocalDirectory(), "Open Folder", OpenModelsFolder)
-        .Tagged("path directory open reveal location storage downloaded files");
+        r.Action("モデルフォルダー", ModelCatalog.DefaultLocalDirectory(), "フォルダーを開く", OpenModelsFolder)
+        .Tagged("path directory open reveal location storage downloaded files フォルダー 場所 保存先 モデル");
 
     public static void OpenModelsFolder()
     {

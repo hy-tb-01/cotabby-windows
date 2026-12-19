@@ -459,7 +459,7 @@ public class OpenAICompatibleApiClientTests : IDisposable
         await connection.RefreshAsync(Configuration(), null);
         Assert.Equal(["a", "b"], connection.Models.Select(model => model.Id));
         Assert.Equal(new OpenAICompatibleConnectionState.Ready(2), connection.State);
-        Assert.Equal("Connected · 2 models", connection.State.Summary);
+        Assert.Equal("接続済み · モデル 2 個", connection.State.Summary);
         Assert.Contains(nameof(connection.State), changes);
         Assert.Contains(nameof(connection.Models), changes);
 

@@ -14,11 +14,11 @@ public sealed class SuggestionPauseTests
     public void MenuLabel_IsPinnedInMenuOrder() =>
         Assert.Equal(
             [
-                "Pause for 15 Minutes",
-                "Pause for 30 Minutes",
-                "Pause for 1 Hour",
-                "Pause Until Tomorrow",
-                "Pause Until I Turn It Back On",
+                "15分間一時停止",
+                "30分間一時停止",
+                "1時間一時停止",
+                "明日まで一時停止",
+                "再開するまで一時停止",
             ],
             Enum.GetValues<PauseDuration>().Select(PauseState.MenuLabel));
 
@@ -57,10 +57,10 @@ public sealed class SuggestionPauseTests
     {
         using var culture = new CultureScope("");
 
-        Assert.Equal("Paused until enabled", PauseState.For(PauseDuration.Indefinitely, Morning).StatusText(Morning));
-        Assert.Equal("Paused until tomorrow", PauseState.For(PauseDuration.UntilTomorrow, Morning).StatusText(Morning));
-        Assert.Equal("Paused until 10:00", new PauseState(Morning.AddHours(1)).StatusText(Morning));
-        Assert.Equal("Paused until Jun 30, 09:00", new PauseState(Morning.AddDays(2)).StatusText(Morning));
+        Assert.Equal("再開するまで一時停止中", PauseState.For(PauseDuration.Indefinitely, Morning).StatusText(Morning));
+        Assert.Equal("明日まで一時停止中", PauseState.For(PauseDuration.UntilTomorrow, Morning).StatusText(Morning));
+        Assert.Equal("10:00まで一時停止中", new PauseState(Morning.AddHours(1)).StatusText(Morning));
+        Assert.Equal("6月30日 09:00まで一時停止中", new PauseState(Morning.AddDays(2)).StatusText(Morning));
     }
 
     [Fact]

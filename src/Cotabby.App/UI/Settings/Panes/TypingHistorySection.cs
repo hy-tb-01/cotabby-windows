@@ -23,22 +23,22 @@ internal static class TypingHistorySection
         store.Changed += OnStoreChanged;
         context.Closed += () => store.Changed -= OnStoreChanged;
 
-        return new SettingsCard("Typing History",
-            r.Toggle("Use My Typing History",
-                "Finishes phrases you often type and shows the model examples of how you write. "
-                + "Only the local model uses it; it is never sent to an endpoint.",
+        return new SettingsCard("入力履歴",
+            r.Toggle("自分の入力履歴を使う",
+                "よく入力するフレーズを補完し、あなたの書き方の例をモデルに示します。"
+                + "使われるのはローカルモデルだけで、エンドポイントには送信されません。",
                 s => s.TypingHistoryEnabled, (s, v) => s.TypingHistoryEnabled = v)
-                .Tagged("history personalize personalization learn phrases my writing"),
-            r.Toggle("Record What I Type",
-                "Saves the text of fields where Cotabby is active, encrypted on this PC. "
-                + "Password fields, terminals, and disabled apps are never recorded.",
+                .Tagged("history personalize personalization learn phrases my writing 入力履歴 履歴 学習 パーソナライズ フレーズ"),
+            r.Toggle("入力内容を記録",
+                "Cotabbyが動作している入力欄のテキストを、暗号化してこのPCに保存します。"
+                + "パスワード欄、ターミナル、無効にしたアプリは記録されません。",
                 s => s.TypingHistoryRecording, (s, v) => s.TypingHistoryRecording = v)
                 .EnabledWhen(_ => store.Status == TypingHistoryStatus.Ready)
-                .Tagged("history record privacy learn my writing"),
-            Rows.Custom(r.ProcessList(s => s.TypingHistoryExcludedApps, app => $"Not recorded: {app}"))
+                .Tagged("history record privacy learn my writing 入力履歴 記録 プライバシー 保存"),
+            Rows.Custom(r.ProcessList(s => s.TypingHistoryExcludedApps, app => $"記録しない: {app}"))
                 .VisibleWhen(s => s.TypingHistoryExcludedApps.Count > 0),
-            r.Stacked("Stored History", "", Manage(context, store))
-                .Tagged("history typing history cotypist import delete erase exclude app privacy"));
+            r.Stacked("保存済みの履歴", "", Manage(context, store))
+                .Tagged("history typing history cotypist import delete erase exclude app privacy 入力履歴 インポート 削除 除外 アプリ"));
     }
 
     private static StackPanel Manage(SettingsContext context, TypingHistoryStore store)
@@ -47,9 +47,9 @@ internal static class TypingHistorySection
         var message = Ui.Text("", "Caption");
         message.TextWrapping = TextWrapping.Wrap;
         message.Margin = new Thickness(0, 2, 0, 0);
-        var exclude = Ui.Button("Exclude an App…", () => ChooseAppToExclude(context));
-        var import = Ui.Button("Import Cotypist Export…", () => ChooseExportToImport(store));
-        var deleteAll = Ui.Button("Delete All…", () => ConfirmDeleteAll(store));
+        var exclude = Ui.Button("アプリを除外…", () => ChooseAppToExclude(context));
+        var import = Ui.Button("Cotypistのエクスポートをインポート…", () => ChooseExportToImport(store));
+        var deleteAll = Ui.Button("すべて削除…", () => ConfirmDeleteAll(store));
         var buttons = Ui.Across(exclude, import, deleteAll);
         buttons.Margin = new Thickness(0, 10, 0, 0);
 
@@ -59,9 +59,9 @@ internal static class TypingHistorySection
             int records = store.RecordCount;
             count.Text = status switch
             {
-                TypingHistoryStatus.Loading => "Opening typing history…",
-                TypingHistoryStatus.Unavailable => "Stored history can't be read",
-                _ => records == 1 ? "1 entry stored" : $"{records:N0} entries stored",
+                TypingHistoryStatus.Loading => "入力履歴を開いています…",
+                TypingHistoryStatus.Unavailable => "保存済みの履歴を読み込めません",
+                _ => records == 1 ? "1件を保存済み" : $"{records:N0}件を保存済み",
             };
             var (text, isError) = StatusMessage(store);
             message.Text = text ?? "";
@@ -89,7 +89,7 @@ internal static class TypingHistorySection
     {
         if (store.DeletionError is { } deletionError) return (deletionError, true);
         if (store.Status == TypingHistoryStatus.Unavailable) return (store.UnavailableMessage, true);
-        if (store.IsImporting) return ("Importing…", false);
+        if (store.IsImporting) return ("インポート中…", false);
         return (store.LastImportMessage, false);
     }
 
@@ -97,8 +97,8 @@ internal static class TypingHistorySection
     {
         int records = store.RecordCount;
         var answer = MessageBox.Show(
-            "This removes every recorded and imported entry and its encryption key. It can't be undone.",
-            records > 0 ? $"Delete all {records:N0} typing history entries?" : "Delete all typing history?",
+            "記録済みとインポート済みのすべてのエントリと、その暗号化キーを削除します。この操作は元に戻せません。",
+            records > 0 ? $"入力履歴{records:N0}件をすべて削除しますか?" : "入力履歴をすべて削除しますか?",
             MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
         if (answer == MessageBoxResult.OK) store.DeleteAll();
     }
@@ -108,8 +108,8 @@ internal static class TypingHistorySection
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Import Cotypist Export: choose user_inputs.json",
-            Filter = "JSON files (*.json)|*.json",
+            Title = "Cotypistのエクスポートをインポート: user_inputs.jsonを選択",
+            Filter = "JSONファイル (*.json)|*.json",
             Multiselect = false,
         };
         if (dialog.ShowDialog() != true) return;
@@ -121,8 +121,8 @@ internal static class TypingHistorySection
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Don't Record in an App",
-            Filter = "Apps (*.exe)|*.exe",
+            Title = "記録しないアプリを選択",
+            Filter = "アプリ (*.exe)|*.exe",
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Multiselect = false,
         };

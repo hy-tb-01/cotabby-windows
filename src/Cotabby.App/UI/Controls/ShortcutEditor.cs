@@ -64,7 +64,7 @@ internal sealed class GlobalShortcut
         return Binding(settings) is { IsBound: true } binding ? binding.Label : NotSet;
     }
 
-    private const string NotSet = "Not set";
+    private const string NotSet = "未設定";
 
     /// <summary>The name of another shortcut already on this key, or null when the key is free.</summary>
     public string? Conflict(AppSettings settings, KeyBinding candidate) =>
@@ -99,8 +99,8 @@ internal sealed class ShortcutEditor : StackPanel
 
         _recorder = new KeyRecorder { Conflict = candidate => shortcut.Conflict(settings(), candidate) };
         _recorder.Recorded += binding => change(s => shortcut.Set(s, binding));
-        _reset = Ui.Button("Reset", () => change(s => shortcut.Set(s, shortcut.Default)));
-        _clear = Ui.Button("Clear", () => change(s => shortcut.Set(s, KeyBinding.Unbound)));
+        _reset = Ui.Button("リセット", () => change(s => shortcut.Set(s, shortcut.Default)));
+        _clear = Ui.Button("クリア", () => change(s => shortcut.Set(s, KeyBinding.Unbound)));
         _reset.Margin = _clear.Margin = new Thickness(8, 0, 0, 0);
 
         Children.Add(_recorder);

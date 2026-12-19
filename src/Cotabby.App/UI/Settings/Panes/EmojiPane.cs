@@ -29,38 +29,38 @@ internal static class EmojiPane
     public static SettingsPane Build(Rows r)
     {
         var context = r.Context;
-        return new SettingsPane("Emoji & Macros", "\uE76E", "The inline emoji picker and slash macros",
-            new SettingsCard("Emoji Picker",
-                r.Toggle("Inline Emoji Picker",
-                    "Type a name like :smile to search inline, then press your accept-word shortcut "
-                    + "to insert the selected emoji.",
+        return new SettingsPane("絵文字とマクロ", "\uE76E", "インライン絵文字ピッカーとスラッシュマクロ",
+            new SettingsCard("絵文字ピッカー",
+                r.Toggle("インライン絵文字ピッカー",
+                    ":smile のように名前を入力するとその場で検索できます。単語を確定するショートカットを押すと、"
+                    + "選んだ絵文字を挿入します。",
                     s => s.EmojiPickerEnabled, (s, v) => s.EmojiPickerEnabled = v)
-                    .Tagged("smile colon emoticon face symbol")),
-            new SettingsCard("Suggestions",
-                r.Labeled("Skin Tone",
-                    "For non-default tones, suggestions show your selected tone first and keep the default emoji next.",
+                    .Tagged("smile colon emoticon face symbol 絵文字 顔文字 ピッカー 検索")),
+            new SettingsCard("候補",
+                r.Labeled("肌の色",
+                    "標準以外の肌の色を選ぶと、候補には選んだ色が先に表示され、標準の絵文字がその次に並びます。",
                     GlyphPicker(context, Enum.GetValues<EmojiSkinTone>(),
-                        tone => (tone.SampleGlyph(), $"{tone.DisplayName()} skin tone", SkinToneColors[(int)tone]),
+                        tone => (tone.SampleGlyph(), $"{tone.DisplayName()} の肌の色", SkinToneColors[(int)tone]),
                         s => s.EmojiSkinTone, (s, v) => s.EmojiSkinTone = v))
-                    .Tagged("color complexion"),
-                r.Labeled("People Emoji Style",
-                    "Choose person, man, or woman variants when an emoji offers them.",
+                    .Tagged("color complexion 肌 色 肌の色 スキントーン"),
+                r.Labeled("人の絵文字のスタイル",
+                    "絵文字に選択肢がある場合に、人・男性・女性のどのバリエーションを使うかを選びます。",
                     GlyphPicker(context, Enum.GetValues<EmojiGender>(),
-                        gender => (gender.SampleGlyph(), $"{gender.DisplayName()} variant", null),
+                        gender => (gender.SampleGlyph(), $"{gender.DisplayName()} のバリエーション", null),
                         s => s.EmojiGender, (s, v) => s.EmojiGender = v))
-                    .Tagged("gender person man woman neutral default"),
-                r.Action("Emoji History",
-                    "Forget recently and frequently used emoji so the picker ranks from scratch.",
-                    "Clear History", () => context.Host.EmojiPicker.ClearHistory())
-                    .Tagged("recent recents reset frequently used"))
+                    .Tagged("gender person man woman neutral default 性別 男性 女性 人 バリエーション"),
+                r.Action("絵文字の履歴",
+                    "最近使った絵文字や、よく使う絵文字の履歴を消去し、ピッカーの並び順を最初からやり直します。",
+                    "履歴を消去", () => context.Host.EmojiPicker.ClearHistory())
+                    .Tagged("recent recents reset frequently used 履歴 消去 クリア 最近"))
                 .VisibleWhen(s => s.EmojiPickerEnabled),
-            new SettingsCard("Macros",
-                r.Toggle("Inline Macros",
-                    "Type / then a macro: dates (today, tmrw, next-fri), math (5+5=), units (10km to mi), "
-                    + "currency ($100 to eur), or random (dice, random(1,6)). "
-                    + "Then press your accept-word shortcut to insert the result.",
+            new SettingsCard("マクロ",
+                r.Toggle("インラインマクロ",
+                    "/ に続けてマクロを入力します。日付(today, tmrw, next-fri)、計算(5+5=)、単位(10km to mi)、"
+                    + "通貨($100 to eur)、乱数(dice, random(1,6))に対応しています。"
+                    + "単語を確定するショートカットを押すと、結果を挿入します。",
                     s => s.MacrosEnabled, (s, v) => s.MacrosEnabled = v)
-                    .Tagged("macro math convert currency date random expansion slash snippet formula calculator")));
+                    .Tagged("macro math convert currency date random expansion slash snippet formula calculator マクロ 計算 単位 通貨 日付 乱数")));
     }
 
     /// <summary>A row of emoji cells where one is selected. A fill colors the cell behind the glyph.</summary>

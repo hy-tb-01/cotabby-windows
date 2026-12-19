@@ -23,7 +23,7 @@ internal sealed class EndpointSection
 
     private readonly StatusLine _status = new();
     private readonly Button _test;
-    private readonly ComboBox _discovered = new ComboBox { MinWidth = 44, ToolTip = "Models found on the server" }.Styled("Combo");
+    private readonly ComboBox _discovered = new ComboBox { MinWidth = 44, ToolTip = "サーバーで見つかったモデル" }.Styled("Combo");
     private readonly PasswordBox _key = new PasswordBox { Width = 240 }.Styled("PasswordInput");
     private readonly TextBlock _keyStatus = Ui.Text("", "Caption");
 
@@ -32,7 +32,7 @@ internal sealed class EndpointSection
         _rows = rows;
         _context = rows.Context;
         _connection = new OpenAICompatibleConnectionModel(_context.Host.EndpointClient);
-        _test = Ui.Button("Test Connection", TestConnection, "AccentBtn");
+        _test = Ui.Button("接続をテスト", TestConnection, "AccentBtn");
 
         _context.Closed += _closed.Cancel;
         _connection.PropertyChanged += (_, e) =>
@@ -52,15 +52,15 @@ internal sealed class EndpointSection
 
     public SettingsCard[] Cards() =>
     [
-        new SettingsCard("Connection", ServerUrl(), ApiKey()),
-        new SettingsCard("Endpoint Model",
+        new SettingsCard("接続", ServerUrl(), ApiKey()),
+        new SettingsCard("エンドポイントのモデル",
             Model(),
-            _rows.Segmented("API Format",
-                "Chat uses /v1/chat/completions (recommended). Text uses /v1/completions "
-                + "for base models that continue a raw prompt.",
-                [(true, "Chat Completions"), (false, "Text Completions")],
+            _rows.Segmented("API形式",
+                "チャットは /v1/chat/completions を使います(推奨)。テキストは /v1/completions を使い、"
+                + "生のプロンプトの続きを書くベースモデル向けです。",
+                [(true, "チャット補完"), (false, "テキスト補完")],
                 s => s.EndpointUsesChatApi, (s, v) => s.EndpointUsesChatApi = v)
-                .Tagged("endpoint chat completion text completion api mode request openai")),
+                .Tagged("endpoint chat completion text completion api mode request openai エンドポイント チャット テキスト 補完 API形式")),
     ];
 
     private SettingsRow ServerUrl()
@@ -72,7 +72,7 @@ internal sealed class EndpointSection
             // Models listed by the previous server do not apply to the new one.
             _connection.Invalidate();
         });
-        var useDefault = Ui.Button("Use Ollama Default", () => _context.Change(s =>
+        var useDefault = Ui.Button("Ollamaの既定値を使う", () => _context.Change(s =>
         {
             s.EndpointBaseUrl = OpenAICompatibleEndpointConfiguration.DefaultBaseUrl;
             _connection.Invalidate();
@@ -100,31 +100,31 @@ internal sealed class EndpointSection
                 warning,
             },
         };
-        return _rows.Stacked("Server URL",
-            "The OpenAI-compatible server address. Cotabby adds /v1 when the address has no path; "
-            + "Ollama uses http://127.0.0.1:11434 by default.", content)
-            .Tagged("endpoint url host ollama localhost openai v1 connect connection status lm studio vllm");
+        return _rows.Stacked("サーバーURL",
+            "OpenAI互換サーバーのアドレスです。アドレスにパスがない場合、Cotabbyが /v1 を補います。"
+            + "Ollamaの既定は http://127.0.0.1:11434 です。", content)
+            .Tagged("endpoint url host ollama localhost openai v1 connect connection status lm studio vllm サーバー URL アドレス 接続 エンドポイント");
     }
 
     private SettingsRow ApiKey()
     {
-        var save = Ui.Button("Save", () => StoreKey(() => _context.Host.EndpointCredentials.SaveApiKey(_key.Password)));
-        var clear = Ui.Button("Clear", () => StoreKey(_context.Host.EndpointCredentials.DeleteApiKey));
+        var save = Ui.Button("保存", () => StoreKey(() => _context.Host.EndpointCredentials.SaveApiKey(_key.Password)));
+        var clear = Ui.Button("クリア", () => StoreKey(_context.Host.EndpointCredentials.DeleteApiKey));
         var content = new StackPanel { Children = { Ui.Across(_key, save, clear), _keyStatus } };
         _keyStatus.Margin = new Thickness(0, 8, 0, 0);
-        return _rows.Stacked("API Key",
-            "Optional bearer token, stored encrypted for your Windows account. Ollama does not require one.", content)
-            .Tagged("endpoint token bearer credential authentication password");
+        return _rows.Stacked("APIキー",
+            "任意のベアラートークンです。Windowsアカウント用に暗号化して保存されます。Ollamaでは不要です。", content)
+            .Tagged("endpoint token bearer credential authentication password APIキー トークン 認証 資格情報");
     }
 
     private SettingsRow Model()
     {
-        var model = new TextBox { Tag = "Enter model identifier", Width = 220 }.Styled("Input");
+        var model = new TextBox { Tag = "モデル識別子を入力", Width = 220 }.Styled("Input");
         _rows.Bind(model, s => s.EndpointModel, (s, v) => s.EndpointModel = v.Trim());
         _context.OnRefresh(SelectDiscovered);
-        return _rows.Labeled("Model",
-            "Choose a model returned by the server or enter its identifier manually.", Ui.Across(model, _discovered))
-            .Tagged("endpoint identifier ollama lm studio vllm");
+        return _rows.Labeled("モデル",
+            "サーバーが返したモデルから選ぶか、識別子を手入力します。", Ui.Across(model, _discovered))
+            .Tagged("endpoint identifier ollama lm studio vllm モデル 識別子 エンドポイント");
     }
 
     /// <summary>Builds the endpoint configuration, or gives the user-facing problem with the settings.</summary>
@@ -198,11 +198,11 @@ internal sealed class EndpointSection
         }
         catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
         {
-            _keyStatus.Text = "Could not update the stored key. " + ex.Message;
+            _keyStatus.Text = "保存済みのキーを更新できませんでした。" + ex.Message;
         }
     }
 
-    private void ShowKeyStatus() => _keyStatus.Text = ReadKey() is null ? "No API key is stored." : "An API key is stored.";
+    private void ShowKeyStatus() => _keyStatus.Text = ReadKey() is null ? "APIキーは保存されていません。" : "APIキーが保存されています。";
 
     /// <summary>The stored key, or null when there is none or it cannot be decrypted.</summary>
     private string? ReadKey()

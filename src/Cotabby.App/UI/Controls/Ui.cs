@@ -87,7 +87,7 @@ internal static class Ui
         {
             if (e.Key == Key.Enter) Submit();
         };
-        return Across(box, Button("Add", Submit));
+        return Across(box, Button("追加", Submit));
     }
 
     /// <summary>Calls back when the box loses focus or, for a single line box, on Enter.</summary>

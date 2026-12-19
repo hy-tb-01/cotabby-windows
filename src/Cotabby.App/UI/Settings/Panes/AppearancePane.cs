@@ -28,71 +28,71 @@ internal static class AppearancePane
         ],
         new Point(0, 0), new Point(1, 0));
 
-    public static SettingsPane Build(Rows r) => new("Appearance", "\uE790", "Ghost text style and display",
-        new SettingsCard("Preview", Rows.Custom(Preview(r.Context))),
-        new SettingsCard("Display",
-            r.Segmented("Suggestion Style",
-                "Inline continues your line as ghost text. Popup shows a card under the cursor. "
-                + "Auto uses the card only where inline text would cover what you already wrote.",
+    public static SettingsPane Build(Rows r) => new("外観", "\uE790", "ゴーストテキストのスタイルと表示",
+        new SettingsCard("プレビュー", Rows.Custom(Preview(r.Context))),
+        new SettingsCard("表示",
+            r.Segmented("候補のスタイル",
+                "インラインは入力中の行の続きをゴーストテキストで表示します。ポップアップはカーソルの下にカードを表示します。"
+                + "自動では、インラインだと入力済みの文字に重なる場合だけカードを使います。",
                 [
-                    (SuggestionDisplayMode.Auto, "Auto"),
-                    (SuggestionDisplayMode.Inline, "Inline"),
-                    (SuggestionDisplayMode.Popup, "Popup"),
+                    (SuggestionDisplayMode.Auto, "自動"),
+                    (SuggestionDisplayMode.Inline, "インライン"),
+                    (SuggestionDisplayMode.Popup, "ポップアップ"),
                 ],
                 s => s.DisplayMode, (s, v) => s.DisplayMode = v)
-                .Tagged("mirror card ghost overlay render mode position"),
-            r.Toggle("Show Suggestions While Generating",
-                "Reveal ghost text token by token as the model writes it, and let you accept early. "
-                + "Off shows each suggestion once it's fully written.",
+                .Tagged("mirror card ghost overlay render mode position 表示 位置 カード インライン ポップアップ"),
+            r.Toggle("生成中も候補を表示",
+                "モデルが書くそばから、ゴーストテキストをトークン単位で表示し、途中でも確定できるようにします。"
+                + "オフの場合は、候補が書き終わってから表示します。",
                 s => s.StreamWhileGenerating, (s, v) => s.StreamWhileGenerating = v)
-                .Tagged("stream streaming live tokens progressive incremental early partial typewriter"),
-            r.Toggle("Fade In Suggestions",
-                "Let a new suggestion fade in smoothly instead of appearing all at once.",
+                .Tagged("stream streaming live tokens progressive incremental early partial typewriter 生成中 ストリーミング 逐次 途中"),
+            r.Toggle("候補をフェードイン",
+                "新しい候補を、一度に表示せずなめらかにフェードインさせます。",
                 s => s.FadeInSuggestions, (s, v) => s.FadeInSuggestions = v)
-                .Tagged("animation animate transition smooth appear instant motion"),
+                .Tagged("animation animate transition smooth appear instant motion フェード アニメーション なめらか"),
             // The slider runs from slow to fast, so its value is the duration mirrored inside the range.
-            r.Slider("Fade Speed", "Drag right to make a new suggestion fade in more quickly.",
+            r.Slider("フェードの速さ", "右にドラッグすると、新しい候補がより素早くフェードインします。",
                 FastestFade, SlowestFade, 0.05, v => $"{Mirror(v) * 1000:0} ms",
                 s => Mirror(s.FadeInSeconds), (s, v) => s.FadeInSeconds = Mirror(v))
-                .Tagged("duration faster slower quick animation")
+                .Tagged("duration faster slower quick animation 速さ 速度 フェード 長さ")
                 .VisibleWhen(s => s.FadeInSuggestions),
-            r.Toggle("Show Accept-Key Hint",
-                "Show the accept-key badge next to the ghost text so you remember which key inserts it.",
+            r.Toggle("確定キーのヒントを表示",
+                "ゴーストテキストの横に確定キーのバッジを表示し、どのキーで挿入できるかを分かりやすくします。",
                 s => s.ShowAcceptanceHint, (s, v) => s.ShowAcceptanceHint = v)
-                .Tagged("badge keycap tip label tab")),
-        new SettingsCard("Ghost Text",
-            r.Stacked("Ghost Text Color",
-                "The color of the inline suggestion. Automatic adapts to light and dark.", Swatches(r.Context))
-                .Tagged("theme dark light tint highlight shade"),
-            r.Slider("Ghost Text Opacity", "How faint the inline suggestion looks before you accept it.",
+                .Tagged("badge keycap tip label tab ヒント バッジ キー 確定")),
+        new SettingsCard("ゴーストテキスト",
+            r.Stacked("ゴーストテキストの色",
+                "インライン候補の色です。自動はライト/ダークに合わせて切り替わります。", Swatches(r.Context))
+                .Tagged("theme dark light tint highlight shade 色 カラー テーマ ダーク ライト"),
+            r.Slider("ゴーストテキストの不透明度", "確定する前のインライン候補をどれだけ薄く表示するかを調整します。",
                 MinOpacity, 1.0, 0.1, v => $"{v * 100:0}%",
                 s => s.GhostTextOpacity, (s, v) => s.GhostTextOpacity = v)
-                .Tagged("transparency fade alpha translucent dim brightness visibility"),
-            r.Slider("Ghost Text Size",
-                "Fine-tune how large suggestions appear. Lower it if the ghost text looks too big.",
+                .Tagged("transparency fade alpha translucent dim brightness visibility 不透明度 透明 薄さ 濃さ"),
+            r.Slider("ゴーストテキストのサイズ",
+                "候補の表示サイズを微調整します。大きすぎると感じるときは下げてください。",
                 MinSize, MaxSize, 0.1, v => $"{v * 100:0}%",
                 s => s.GhostTextSizeMultiplier, (s, v) => s.GhostTextSizeMultiplier = v)
-                .Tagged("font scale bigger smaller larger zoom multiplier"),
+                .Tagged("font scale bigger smaller larger zoom multiplier サイズ 大きさ 拡大 縮小 文字"),
             // Each limit pushes the other along so the floor never sits above the ceiling.
-            r.Slider("Smallest Ghost Text",
-                "Suggestions never render below this size, even in fields that report tiny text.",
+            r.Slider("ゴーストテキストの最小サイズ",
+                "文字が極端に小さい入力欄でも、候補がこのサイズより小さく表示されることはありません。",
                 GhostFontSizeLimits.MinimumFloor, GhostFontSizeLimits.MaximumFloor, 1, v => $"{v:0}",
                 s => s.GhostFontSizeFloor,
                 (s, v) => (s.GhostFontSizeFloor, s.GhostFontSizeCeiling) = (v, Math.Max(s.GhostFontSizeCeiling, v)))
-                .Tagged("smallest minimum floor limit min tiny too small point size clamp font"),
-            r.Slider("Largest Ghost Text",
-                "Suggestions never render above this size, even in fields with very large text.",
+                .Tagged("smallest minimum floor limit min tiny too small point size clamp font 最小 サイズ 下限 小さい"),
+            r.Slider("ゴーストテキストの最大サイズ",
+                "文字が非常に大きい入力欄でも、候補がこのサイズより大きく表示されることはありません。",
                 GhostFontSizeLimits.MinimumCeiling, GhostFontSizeLimits.MaximumCeiling, 1, v => $"{v:0}",
                 s => s.GhostFontSizeCeiling,
                 (s, v) => (s.GhostFontSizeCeiling, s.GhostFontSizeFloor) = (v, Math.Min(s.GhostFontSizeFloor, v)))
-                .Tagged("largest maximum ceiling cap limit max too big oversized point size clamp font")));
+                .Tagged("largest maximum ceiling cap limit max too big oversized point size clamp font 最大 サイズ 上限 大きい")));
 
     private static double Mirror(double fade) => Math.Round(FastestFade + SlowestFade - fade, 2);
 
     private static Border Preview(SettingsContext context)
     {
-        var typed = new TextBlock { Text = "This is how your ", VerticalAlignment = VerticalAlignment.Center };
-        var ghost = new TextBlock { Text = "suggestions will look", VerticalAlignment = VerticalAlignment.Center };
+        var typed = new TextBlock { Text = "候補は ", VerticalAlignment = VerticalAlignment.Center };
+        var ghost = new TextBlock { Text = "このように表示されます", VerticalAlignment = VerticalAlignment.Center };
         var hintLabel = Ui.Text("", "KeycapText");
         var hint = new Border { Margin = new Thickness(6, 0, 0, 0), Child = hintLabel }.Styled("Keycap");
 

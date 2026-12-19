@@ -21,7 +21,7 @@ internal static class Chips
             var close = Ui.Icon("\uE711", 9).Themed(TextBlock.ForegroundProperty, "TextSecondary");
             close.Margin = new Thickness(7, 1, 0, 0);
             close.Cursor = Cursors.Hand;
-            close.ToolTip = "Remove";
+            close.ToolTip = "削除";
             close.MouseLeftButtonUp += (_, _) => remove();
             content.Children.Add(close);
         }

@@ -64,7 +64,7 @@ internal sealed class Rows(SettingsContext context)
     public StackPanel ProcessList(Func<AppSettings, List<string>> apps, Func<string, string> label, string? emptyText = null) =>
         List(apps, app =>
         {
-            var remove = Ui.Button("Remove", () => context.Change(s => apps(s).Remove(app)));
+            var remove = Ui.Button("削除", () => context.Change(s => apps(s).Remove(app)));
             DockPanel.SetDock(remove, Dock.Right);
             var name = Ui.Text(label(app));
             name.VerticalAlignment = VerticalAlignment.Center;

@@ -282,7 +282,7 @@ public sealed class TypingHistoryStore : ISuggestionHistoryProvider, ITypingHist
             lock (_lock)
             {
                 _status = TypingHistoryStatus.Unavailable;
-                _unavailableMessage = "Typing history couldn't be opened, so it's paused to avoid overwriting it.";
+                _unavailableMessage = "入力履歴を開けなかったため、上書きしないよう記録を一時停止しています。";
             }
             _logger.LogError(ex, "Typing history archive could not be loaded.");
         }
@@ -686,15 +686,15 @@ public sealed class TypingHistoryStore : ISuggestionHistoryProvider, ITypingHist
                 // Delete All ran while the file was being read. Adding the import would partly undo it.
                 if (generation != _persistenceGeneration)
                 {
-                    _lastImportMessage = "Import cancelled because typing history was deleted.";
+                    _lastImportMessage = "入力履歴が削除されたため、取り込みを中止しました。";
                     return;
                 }
                 var knownTexts = _records.Select(record => record.Text).ToHashSet();
                 var fresh = imported.Where(record => !knownTexts.Contains(record.Text)).ToList();
-                _lastImportMessage = $"Imported {fresh.Count} entries"
+                _lastImportMessage = $"{fresh.Count} 件を取り込みました"
                     + (imported.Count > fresh.Count
-                        ? $" ({imported.Count - fresh.Count} were already in your history)."
-                        : ".");
+                        ? $"({imported.Count - fresh.Count} 件はすでに履歴にありました)。"
+                        : "。");
                 if (fresh.Count == 0) return;
                 _records.AddRange(fresh);
                 TrimToCapacity();
@@ -707,7 +707,7 @@ public sealed class TypingHistoryStore : ISuggestionHistoryProvider, ITypingHist
         }
         catch (Exception ex)
         {
-            lock (_lock) _lastImportMessage = $"Import failed: {ex.Message}";
+            lock (_lock) _lastImportMessage = $"取り込みに失敗しました: {ex.Message}";
         }
         finally
         {
@@ -741,7 +741,7 @@ public sealed class TypingHistoryStore : ISuggestionHistoryProvider, ITypingHist
             lock (_lock)
             {
                 _changeCount++;
-                _deletionError = $"Typing history couldn't be deleted: {ex.Message}";
+                _deletionError = $"入力履歴を削除できませんでした: {ex.Message}";
             }
             _logger.LogError(ex, "Typing history could not be deleted.");
             RaiseChanged();
