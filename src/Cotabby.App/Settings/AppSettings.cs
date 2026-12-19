@@ -82,6 +82,12 @@ public sealed class AppSettings
 
     /// <summary>Reads the text on screen around the field so suggestions fit the conversation or document.</summary>
     public bool ScreenContext { get; set; } = true;
+
+    /// <summary>
+    /// For the endpoint, adds the writer's own voice and the conversation they are answering, read
+    /// from their Claude Code and OpenCode history. Work folders in the scope config are left out.
+    /// </summary>
+    public bool PersonalContext { get; set; } = true;
     public string ExtendedContext { get; set; } = "";
 
     // Typing history. Both switches are off by default.

@@ -49,4 +49,10 @@ public sealed record SuggestionRequest
     /// endpoint: history never leaves this PC, and the router refuses a request that carries any.
     /// </summary>
     public IReadOnlyList<string> HistoryExamples { get; init; } = [];
+
+    /// <summary>Process that owns the field, such as <c>claude</c> or <c>OpenCode</c>.</summary>
+    public string ProcessName { get; init; } = "";
+
+    /// <summary>Title of the window that holds the field.</summary>
+    public string WindowTitle { get; init; } = "";
 }

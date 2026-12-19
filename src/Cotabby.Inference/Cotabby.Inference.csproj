@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="LLamaSharp" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="LLamaSharp.Backend.Cpu" />
     <!-- The Vulkan backend gives GPU offload. LLamaSharp probes it before falling back to the CPU. -->
     <PackageReference Include="LLamaSharp.Backend.Vulkan" />
@@ -14,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Cotabby.Core\Cotabby.Core.csproj" />
+    <InternalsVisibleTo Include="Cotabby.Inference.Tests" />
   </ItemGroup>
 
 </Project>

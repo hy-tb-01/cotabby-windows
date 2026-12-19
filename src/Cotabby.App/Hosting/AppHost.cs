@@ -15,6 +15,7 @@ using Cotabby.Core.Spelling;
 using Cotabby.Core.Suggestions;
 using Cotabby.Inference;
 using Cotabby.Inference.OpenAICompatible;
+using Cotabby.Inference.Personal;
 using Cotabby.Win32.Clipboard;
 using Cotabby.Win32.Focus;
 using Cotabby.Win32.Input;
@@ -176,9 +177,11 @@ public sealed class AppHost : IAsyncDisposable
         var clipboard = new ClipboardTextReader();
         var inserter = new SendInputTextInserter(loggers.CreateLogger<SendInputTextInserter>(), clipboard, focus);
 
+        var personal = PersonalContextBuilder.ForCurrentUser(loggers.CreateLogger<PersonalContextBuilder>());
         _endpoint = new OpenAICompatibleSuggestionEngine(
             EndpointClient, EndpointCredentials, Settings.EndpointSettings,
-            loggers.CreateLogger<OpenAICompatibleSuggestionEngine>());
+            loggers.CreateLogger<OpenAICompatibleSuggestionEngine>(),
+            request => Settings.PersonalContext ? personal.Build(request) : null);
         var llama = new LlamaSuggestionEngine(Runtime, loggers.CreateLogger<LlamaSuggestionEngine>());
         _router = new SuggestionEngineRouter(llama, _endpoint)
         {

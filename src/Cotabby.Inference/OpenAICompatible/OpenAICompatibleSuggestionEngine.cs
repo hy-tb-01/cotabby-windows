@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Cotabby.Core.Suggestions;
 using Cotabby.Core.Support;
+using Cotabby.Inference.Personal;
 using Microsoft.Extensions.Logging;
 
 namespace Cotabby.Inference.OpenAICompatible;
@@ -28,12 +29,18 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     private readonly OllamaPreloadWorkController _preloads = new();
     private volatile Endpoint _endpoint;
 
+    // Builds the writer's own context (their usual voice and the conversation they are answering)
+    // for a request, or returns null when there is none.
+    private readonly Func<SuggestionRequest, string?>? _personalContext;
+
     public OpenAICompatibleSuggestionEngine(
         OpenAICompatibleApiClient client,
         IOpenAICompatibleCredentialStore credentials,
         OpenAICompatibleEndpointSettings settings,
-        ILogger<OpenAICompatibleSuggestionEngine> logger)
+        ILogger<OpenAICompatibleSuggestionEngine> logger,
+        Func<SuggestionRequest, string?>? personalContext = null)
     {
+        _personalContext = personalContext;
         _client = client;
         _credentials = credentials;
         _logger = logger;
@@ -57,6 +64,20 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         var prompt = CompletionPipeline.EndpointPrompt(request);
         if (prompt.Length == 0) return string.Empty;
 
+        string? personal = null;
+        try
+        {
+            personal = _personalContext?.Invoke(request);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Req {ReqId}: personal context could not be built.", request.RequestId);
+        }
+
+        // A model asked to predict the writer's whole reply sometimes starts over with what is typed.
+        string Finish(string text) =>
+            personal is null ? text : PersonalContextBuilder.TrimTypedOverlap(text, request.Prefix);
+
         // Every partial and the final text are normalized against the same request.
         var normalizer = new CompletionNormalizer(prompt, request);
         Action<string>? partialHandler = null;
@@ -64,7 +85,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         {
             partialHandler = cumulativeRaw =>
             {
-                string text = normalizer.Normalize(cumulativeRaw).Text;
+                string text = Finish(normalizer.Normalize(cumulativeRaw).Text);
                 if (text.Length > 0) onPartial(text);
             };
         }
@@ -79,7 +100,8 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
                 prompt,
                 new OpenAICompatibleGenerationOptions(request.MaxTokens, Temperature, TopP),
                 ct,
-                partialHandler).ConfigureAwait(false);
+                partialHandler,
+                personal).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -100,7 +122,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, normalized.Suppression?.ToString() ?? "shown");
         _logger.LogDebug("Req {ReqId}: raw=\"{Raw}\".", request.RequestId, LogText.Escape(raw));
 
-        return normalized.Text;
+        return Finish(normalized.Text);
     }
 
     /// <summary>

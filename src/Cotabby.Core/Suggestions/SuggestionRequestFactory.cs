@@ -107,6 +107,8 @@ public static class SuggestionRequestFactory
             // endpoint, and dropping it here keeps that guarantee in the one pure place every
             // request passes through.
             HistoryExamples = settings.UsesEndpoint ? [] : historyExamples ?? [],
+            ProcessName = field.ProcessName,
+            WindowTitle = field.WindowTitle,
         };
     }
 

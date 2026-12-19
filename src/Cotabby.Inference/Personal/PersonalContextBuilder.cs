@@ -1,0 +1,397 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Cotabby.Core.Suggestions;
+using Microsoft.Extensions.Logging;
+
+namespace Cotabby.Inference.Personal;
+
+/// <summary>One message of a conversation with an AI agent.</summary>
+internal sealed record Turn(bool FromAssistant, string Text);
+
+/// <summary>A conversation the writer held with an agent, oldest turn first.</summary>
+internal sealed record Transcript(IReadOnlyList<Turn> Turns, string Title, DateTime At);
+
+/// <summary>Where each agent keeps its conversations on this PC.</summary>
+public sealed record PersonalSources(
+    string ClaudeProjects,
+    string CodexSessions,
+    string CodexSessionIndex,
+    string AntigravitySummaries,
+    string ScopeConfig)
+{
+    public static PersonalSources ForCurrentUser()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return new PersonalSources(
+            Path.Combine(home, ".claude", "projects"),
+            Path.Combine(home, ".codex", "sessions"),
+            Path.Combine(home, ".codex", "session_index.jsonl"),
+            Path.Combine(home, ".gemini", "antigravity", "conversation_summaries.db"),
+            Environment.GetEnvironmentVariable("COTABBY_SCOPE_CONFIG")
+                ?? @"E:\ClaudeCode\Obsidian\scripts\scope_config.json");
+    }
+}
+
+/// <summary>
+/// Builds the writer's own context for an endpoint request while they type into Claude Code (the
+/// Claude app), the Codex app or Antigravity: how they usually write to an agent, how they answer
+/// one, and the conversation they are answering now. Other apps get nothing from here and are
+/// predicted from the screen text alone. Everything is read from local files, read only.
+/// Conversations whose folder is listed as work in the scope config are never read, so they never
+/// reach the endpoint.
+/// </summary>
+public sealed partial class PersonalContextBuilder
+{
+    private const int StyleSamples = 20;
+    private const int ReplyPairs = 12;
+    private const int HistoryTurns = 14;
+    private const int LastAssistantChars = 4000;
+    private const int OlderTurnChars = 700;
+    private const int MaxSampleChars = 150;
+    private const int MaxPairReplyChars = 160;
+    private const int PairAssistantTailChars = 260;
+    private static readonly TimeSpan CorpusLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan CorpusWindow = TimeSpan.FromDays(30);
+    private static readonly TimeSpan ConversationLifetime = TimeSpan.FromSeconds(5);
+
+    private readonly PersonalSources _sources;
+    private readonly ILogger _logger;
+    private readonly object _gate = new();
+
+    private Corpus? _corpus;
+    private DateTime _corpusBuiltAt = DateTime.MinValue;
+    private Task? _corpusLoad;
+    private (string Key, DateTime At, Transcript? Conversation) _conversation;
+    private Task? _conversationLoad;
+    private string _conversationLoadKey = "";
+
+    public PersonalContextBuilder(PersonalSources sources, ILogger logger)
+    {
+        _sources = sources;
+        _logger = logger;
+    }
+
+    public static PersonalContextBuilder ForCurrentUser(ILogger logger) => new(PersonalSources.ForCurrentUser(), logger);
+
+    /// <summary>The agent app a process belongs to, or null for any other app.</summary>
+    internal static AgentApp? AppOf(string processName) => processName.ToLowerInvariant() switch
+    {
+        "claude" => AgentApp.ClaudeCode,
+        "codex" => AgentApp.Codex,
+        "antigravity" => AgentApp.Antigravity,
+        _ => null,
+    };
+
+    internal enum AgentApp { ClaudeCode, Codex, Antigravity }
+
+    /// <summary>
+    /// The context block for a request, or null for an app other than the three agents, and while
+    /// nothing is known yet. Never blocks on the disk: what is not loaded yet is left out.
+    /// </summary>
+    public string? Build(SuggestionRequest request)
+    {
+        if (AppOf(request.ProcessName) is not { } app) return null;
+        var corpus = CurrentCorpus();
+        var conversation = Conversation(app, request.WindowTitle, corpus?.WorkNames ?? []);
+        if (corpus is null && conversation is null) return null;
+
+        var sb = new StringBuilder();
+        if (corpus is { Samples.Count: > 0 })
+        {
+            sb.AppendLine("## 書き手の普段の口調サンプル(過去の発言)");
+            foreach (var s in corpus.Samples) sb.Append("- ").AppendLine(s);
+            sb.AppendLine();
+        }
+        if (corpus is { Pairs.Count: > 0 })
+        {
+            sb.AppendLine("## 過去事例: AIの発言の締め → 書き手の返信");
+            foreach (var (a, u) in corpus.Pairs) sb.Append("- AI『…").Append(a).Append("』\n  → 書き手『").Append(u).AppendLine("』");
+            sb.AppendLine();
+        }
+        if (conversation is { Turns.Count: > 0 })
+        {
+            var turns = conversation.Turns.Count > HistoryTurns
+                ? conversation.Turns.Skip(conversation.Turns.Count - HistoryTurns).ToList()
+                : conversation.Turns;
+            sb.Append("## いまの会話(").Append(AppLabel(app)).AppendLine(")");
+            if (conversation.Title.Length > 0) sb.Append("タイトル: ").AppendLine(conversation.Title);
+            sb.AppendLine();
+            sb.AppendLine("## 直近の会話(古い順)。[書き手]があなたが演じる本人、[アシスタント]は相手のAI");
+            int lastAssistant = -1;
+            for (int i = 0; i < turns.Count; i++) if (turns[i].FromAssistant) lastAssistant = i;
+            for (int i = 0; i < turns.Count; i++)
+            {
+                var t = turns[i];
+                if (i == lastAssistant)
+                {
+                    sb.AppendLine("[アシスタント](最後の発言)").AppendLine(Quoted(Shorten(t.Text, LastAssistantChars, 0.25)));
+                }
+                else
+                {
+                    sb.AppendLine(t.FromAssistant ? "[アシスタント]" : "[書き手]").AppendLine(Quoted(Shorten(t.Text, OlderTurnChars, 1.0 / 3)));
+                }
+                sb.AppendLine();
+            }
+            sb.AppendLine(turns[^1].FromAssistant
+                ? "→ 書き手はいま、この最後のアシスタント発言への返信を入力欄に打っている。"
+                : "→ 書き手は返信を待たずに、次の発言を入力欄に打っている。");
+        }
+        // AppendLine writes CRLF on Windows; the prompt keeps the LF the messages use.
+        string block = sb.ToString().Replace("\r\n", "\n").TrimEnd();
+        return block.Length == 0 ? null : block;
+    }
+
+    private static string AppLabel(AgentApp app) => app switch
+    {
+        AgentApp.ClaudeCode => "Claude Code",
+        AgentApp.Codex => "Codex",
+        _ => "Antigravity",
+    };
+
+    // ---- Corpus: the writer's own messages to every agent -----------------------------------------
+
+    private sealed record Corpus(IReadOnlyList<string> Samples, IReadOnlyList<(string Ai, string User)> Pairs, IReadOnlyList<string> WorkNames);
+
+    private Corpus? CurrentCorpus()
+    {
+        lock (_gate)
+        {
+            bool stale = DateTime.UtcNow - _corpusBuiltAt > CorpusLifetime;
+            if (stale && _corpusLoad is not { IsCompleted: false })
+            {
+                _corpusLoad = Task.Run(() =>
+                {
+                    try
+                    {
+                        var built = LoadCorpus();
+                        lock (_gate)
+                        {
+                            _corpus = built;
+                            _corpusBuiltAt = DateTime.UtcNow;
+                        }
+                        _logger.LogInformation(
+                            "Personal context: {Samples} voice samples and {Pairs} reply examples loaded.",
+                            built.Samples.Count, built.Pairs.Count);
+                    }
+                    catch (Exception ex)
+                    {
+                        lock (_gate) _corpusBuiltAt = DateTime.UtcNow;
+                        _logger.LogWarning(ex, "Personal context could not be loaded.");
+                    }
+                });
+            }
+            return _corpus;
+        }
+    }
+
+    private Corpus LoadCorpus()
+    {
+        var work = LoadWorkNames(_sources.ScopeConfig);
+        var since = DateTime.UtcNow - CorpusWindow;
+        var transcripts = new List<Transcript>();
+        foreach (var (source, read) in new (string, Func<IEnumerable<Transcript>>)[]
+        {
+            ("Claude Code", () => ClaudeCodeTranscripts.Recent(_sources.ClaudeProjects, since, work, 120)),
+            ("Codex", () => CodexTranscripts.Recent(_sources.CodexSessions, _sources.CodexSessionIndex, since, work, 60)),
+            ("Antigravity", () => AntigravityTranscripts.Recent(_sources.AntigravitySummaries, since, work, 60)),
+        })
+        {
+            try
+            {
+                transcripts.AddRange(read());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Personal context: {Source} history could not be read.", source);
+            }
+        }
+        var (samples, pairs) = Distill(transcripts.OrderByDescending(t => t.At));
+        return new Corpus(samples, pairs, work);
+    }
+
+    /// <summary>Voice samples and reply examples, newest first in, oldest first out.</summary>
+    internal static (List<string> Samples, List<(string, string)> Pairs) Distill(IEnumerable<Transcript> newestFirst)
+    {
+        var samples = new List<string>();
+        var pairs = new List<(string, string)>();
+        var seenSamples = new HashSet<string>();
+        var seenPairs = new HashSet<string>();
+        foreach (var transcript in newestFirst)
+        {
+            if (samples.Count >= StyleSamples && pairs.Count >= ReplyPairs) break;
+            string? lastAssistant = null;
+            var fileSamples = new List<string>();
+            var filePairs = new List<(string, string)>();
+            foreach (var turn in transcript.Turns)
+            {
+                if (turn.FromAssistant)
+                {
+                    lastAssistant = turn.Text;
+                    continue;
+                }
+                string text = turn.Text.Replace("\r", "").Replace('\n', ' ').Trim();
+                if (text.Length == 0) continue;
+                if (text.Length <= MaxSampleChars) fileSamples.Add(text);
+                if (lastAssistant is not null && text.Length <= MaxPairReplyChars)
+                {
+                    string tail = WhitespaceRun().Replace(lastAssistant.Trim(), " ");
+                    if (tail.Length > PairAssistantTailChars) tail = tail[^PairAssistantTailChars..];
+                    filePairs.Add((tail, text));
+                }
+                lastAssistant = null;
+            }
+            for (int i = fileSamples.Count - 1; i >= 0 && samples.Count < StyleSamples; i--)
+            {
+                if (seenSamples.Add(fileSamples[i])) samples.Add(fileSamples[i]);
+            }
+            for (int i = filePairs.Count - 1; i >= 0 && pairs.Count < ReplyPairs; i--)
+            {
+                if (seenPairs.Add(filePairs[i].Item2)) pairs.Add(filePairs[i]);
+            }
+        }
+        samples.Reverse();
+        pairs.Reverse();
+        return (samples, pairs);
+    }
+
+    // ---- The conversation being answered -----------------------------------------------------------
+
+    private Transcript? Conversation(AgentApp app, string windowTitle, IReadOnlyList<string> work)
+    {
+        string key = app + "|" + windowTitle;
+        lock (_gate)
+        {
+            bool fresh = _conversation.Key == key && DateTime.UtcNow - _conversation.At < ConversationLifetime;
+            if (!fresh && !(_conversationLoad is { IsCompleted: false } && _conversationLoadKey == key))
+            {
+                _conversationLoadKey = key;
+                // Read in the background so a request never waits on the disk. A new window has no
+                // conversation for its first request; the next one has it.
+                _conversationLoad = Task.Run(() =>
+                {
+                    Transcript? found = null;
+                    try
+                    {
+                        found = app switch
+                        {
+                            AgentApp.ClaudeCode => ClaudeCodeTranscripts.Open(_sources.ClaudeProjects, AppTitle(windowTitle, "Claude"), work),
+                            AgentApp.Codex => CodexTranscripts.Open(_sources.CodexSessions, _sources.CodexSessionIndex, AppTitle(windowTitle, "Codex"), work),
+                            _ => AntigravityTranscripts.Open(_sources.AntigravitySummaries, work),
+                        };
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Personal context: the open {App} conversation could not be read.", app);
+                    }
+                    lock (_gate)
+                    {
+                        // A load for a window the user has since left must not replace the current one.
+                        if (_conversationLoadKey == key || _conversation.Key == key)
+                        {
+                            _conversation = (key, DateTime.UtcNow, found);
+                        }
+                    }
+                });
+            }
+            return _conversation.Key == key ? _conversation.Conversation : null;
+        }
+    }
+
+    // ---- Shared helpers ---------------------------------------------------------------------------
+
+    internal static IReadOnlyList<string> LoadWorkNames(string scopeConfig)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(scopeConfig));
+            if (doc.RootElement.TryGetProperty("work", out var work) && work.ValueKind == JsonValueKind.Array)
+            {
+                return work.EnumerateArray()
+                    .Where(e => e.ValueKind == JsonValueKind.String)
+                    .Select(e => e.GetString()!.ToLowerInvariant())
+                    .Where(s => s.Length > 0)
+                    .ToList();
+            }
+        }
+        catch (Exception)
+        {
+            // No scope config: nothing is known to be work.
+        }
+        return [];
+    }
+
+    internal static bool IsWork(string folder, IReadOnlyList<string> work)
+    {
+        string f = Uri.UnescapeDataString(folder).Replace('\\', '/').ToLowerInvariant();
+        return work.Any(w => f.Contains(w, StringComparison.Ordinal));
+    }
+
+    internal static string AppTitle(string windowTitle, string appName)
+    {
+        var m = Regex.Match(windowTitle, @"^(.*?)\s*[·・\-–—|?]\s*" + Regex.Escape(appName) + @"\s*$", RegexOptions.IgnoreCase);
+        string title = (m.Success ? m.Groups[1].Value : windowTitle).Trim();
+        return title.Equals(appName, StringComparison.OrdinalIgnoreCase) ? "" : title;
+    }
+
+    internal static bool TitlesMatch(string stored, string window)
+    {
+        if (stored.Length == 0 || window.Length == 0) return false;
+        // Long titles are cut with an ellipsis in one place or the other.
+        string a = stored.TrimEnd('…', '.'), b = window.TrimEnd('…', '.');
+        return a.StartsWith(b, StringComparison.Ordinal) || b.StartsWith(a, StringComparison.Ordinal);
+    }
+
+    internal static DateTime WriteTime(string file)
+    {
+        try
+        {
+            return File.GetLastWriteTimeUtc(file);
+        }
+        catch (IOException)
+        {
+            return DateTime.MinValue;
+        }
+    }
+
+    /// <summary>
+    /// Drops the start of a suggestion that repeats the end of the typed text, as in a reply to
+    /// 「OK、じゃあ」 that begins 「じゃあ」. Three characters at least, so a word that merely starts
+    /// with the last letters typed is kept.
+    /// </summary>
+    public static string TrimTypedOverlap(string suggestion, string typed)
+    {
+        if (suggestion.Length == 0 || typed.Length == 0) return suggestion;
+        string tail = typed.Length > 80 ? typed[^80..] : typed;
+        for (int n = Math.Min(tail.Length, suggestion.Length - 1); n >= 3; n--)
+        {
+            if (tail.EndsWith(suggestion[..n], StringComparison.Ordinal)) return suggestion[n..];
+        }
+        return suggestion;
+    }
+
+    /// <summary>Markdown headings in a message would read as sections of this block, so they lose their marks.</summary>
+    internal static string Quoted(string text) => HeadingMark().Replace(text, "■ ");
+
+    internal static string Shorten(string text, int max, double headRatio)
+    {
+        text = text.Trim();
+        if (text.Length <= max) return text;
+        int head = (int)(max * headRatio);
+        return text[..head] + "\n…(中略)…\n" + text[^(max - head)..];
+    }
+
+    internal static string Str(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+            ? v.GetString() ?? ""
+            : "";
+
+    internal static bool Bool(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    [GeneratedRegex(@"(?m)^#{1,6}\s+")]
+    private static partial Regex HeadingMark();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRun();
+}
