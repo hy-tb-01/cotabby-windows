@@ -54,12 +54,12 @@ public static class EmojiVariantExtensions
 
     public static string DisplayName(this EmojiSkinTone tone) => tone switch
     {
-        EmojiSkinTone.Light => "Light",
-        EmojiSkinTone.MediumLight => "Medium Light",
-        EmojiSkinTone.Medium => "Medium",
-        EmojiSkinTone.MediumDark => "Medium Dark",
-        EmojiSkinTone.Dark => "Dark",
-        _ => "Default",
+        EmojiSkinTone.Light => "明るい",
+        EmojiSkinTone.MediumLight => "やや明るい",
+        EmojiSkinTone.Medium => "中間",
+        EmojiSkinTone.MediumDark => "やや暗い",
+        EmojiSkinTone.Dark => "暗い",
+        _ => "標準",
     };
 
     /// <summary>
@@ -71,9 +71,9 @@ public static class EmojiVariantExtensions
 
     public static string DisplayName(this EmojiGender gender) => gender switch
     {
-        EmojiGender.Male => "Man",
-        EmojiGender.Female => "Woman",
-        _ => "Person",
+        EmojiGender.Male => "男性",
+        EmojiGender.Female => "女性",
+        _ => "性別なし",
     };
 
     public static string SampleGlyph(this EmojiGender gender) => gender switch

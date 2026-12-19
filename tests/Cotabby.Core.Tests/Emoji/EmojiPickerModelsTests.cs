@@ -23,12 +23,12 @@ public class EmojiPickerModelsTests
     [Fact]
     public void EmojiSkinTone_DisplayNamesArePinnedSettingsCopy()
     {
-        Assert.Equal("Default", EmojiSkinTone.Neutral.DisplayName());
-        Assert.Equal("Light", EmojiSkinTone.Light.DisplayName());
-        Assert.Equal("Medium Light", EmojiSkinTone.MediumLight.DisplayName());
-        Assert.Equal("Medium", EmojiSkinTone.Medium.DisplayName());
-        Assert.Equal("Medium Dark", EmojiSkinTone.MediumDark.DisplayName());
-        Assert.Equal("Dark", EmojiSkinTone.Dark.DisplayName());
+        Assert.Equal("標準", EmojiSkinTone.Neutral.DisplayName());
+        Assert.Equal("明るい", EmojiSkinTone.Light.DisplayName());
+        Assert.Equal("やや明るい", EmojiSkinTone.MediumLight.DisplayName());
+        Assert.Equal("中間", EmojiSkinTone.Medium.DisplayName());
+        Assert.Equal("やや暗い", EmojiSkinTone.MediumDark.DisplayName());
+        Assert.Equal("暗い", EmojiSkinTone.Dark.DisplayName());
     }
 
     [Fact]
@@ -50,9 +50,9 @@ public class EmojiPickerModelsTests
     [Fact]
     public void EmojiGender_DisplayNamesArePinnedSettingsCopy()
     {
-        Assert.Equal("Person", EmojiGender.Neutral.DisplayName());
-        Assert.Equal("Man", EmojiGender.Male.DisplayName());
-        Assert.Equal("Woman", EmojiGender.Female.DisplayName());
+        Assert.Equal("性別なし", EmojiGender.Neutral.DisplayName());
+        Assert.Equal("男性", EmojiGender.Male.DisplayName());
+        Assert.Equal("女性", EmojiGender.Female.DisplayName());
     }
 
     [Fact]

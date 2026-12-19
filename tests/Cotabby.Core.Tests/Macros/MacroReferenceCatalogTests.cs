@@ -14,7 +14,7 @@ public class MacroReferenceCatalogTests
     public void ListsEveryFamilyInOrder()
     {
         var titles = MacroReferenceCatalog.Build(Engine).Select(group => group.Title);
-        Assert.Equal(["Arithmetic", "Unit conversion", "Currency", "Date and time", "Random and generators"], titles);
+        Assert.Equal(["計算", "単位換算", "通貨換算", "日付と時刻", "乱数と生成"], titles);
     }
 
     [Fact]
@@ -24,22 +24,22 @@ public class MacroReferenceCatalogTests
 
         Assert.Equal(
             [new("5+5=", "10"), new("2^10=", "1024"), new("(3+4)*5=", "35"), new("100*15%=", "15"), new("12/4=", "3")],
-            groups["Arithmetic"]);
+            groups["計算"]);
         Assert.Equal(
             [new("10km->mi", "6.214 mi"), new("100f->c", "37.78 c"), new("5ft->m", "1.524 m"), new("2lb->kg", "0.9072 kg"), new("3cup->ml", "709.8 ml")],
-            groups["Unit conversion"]);
+            groups["単位換算"]);
         Assert.Equal(
             [new("100usd->eur", "€92.00"), new("50gbp->jpy", "¥9,557"), new("100 dollars to yen", "¥15,100"), new("$25 to cad", "CA$34.00")],
-            groups["Currency"]);
+            groups["通貨換算"]);
         Assert.Equal(
             [
                 new("today", "Jun 4, 2026"), new("now", "12:00 PM"), new("tomorrow", "Jun 5, 2026"),
                 new("next-fri", "Jun 5, 2026"), new("+3d", "Jun 7, 2026"), new("+1week", "Jun 11, 2026"),
                 new("today(iso)", "2026-06-04"), new("now(24h)", "12:00"),
             ],
-            groups["Date and time"]);
-        Assert.Equal(6, groups["Random and generators"].Count);
-        Assert.Equal(new("d20", "1"), groups["Random and generators"][3]);
+            groups["日付と時刻"]);
+        Assert.Equal(6, groups["乱数と生成"].Count);
+        Assert.Equal(new("d20", "1"), groups["乱数と生成"][3]);
     }
 
     [Fact]

@@ -40,13 +40,13 @@ internal static class EmojiPane
                 r.Labeled("肌の色",
                     "標準以外の肌の色を選ぶと、候補には選んだ色が先に表示され、標準の絵文字がその次に並びます。",
                     GlyphPicker(context, Enum.GetValues<EmojiSkinTone>(),
-                        tone => (tone.SampleGlyph(), $"{tone.DisplayName()} の肌の色", SkinToneColors[(int)tone]),
+                        tone => (tone.SampleGlyph(), $"肌の色: {tone.DisplayName()}", SkinToneColors[(int)tone]),
                         s => s.EmojiSkinTone, (s, v) => s.EmojiSkinTone = v))
                     .Tagged("color complexion 肌 色 肌の色 スキントーン"),
                 r.Labeled("人の絵文字のスタイル",
                     "絵文字に選択肢がある場合に、人・男性・女性のどのバリエーションを使うかを選びます。",
                     GlyphPicker(context, Enum.GetValues<EmojiGender>(),
-                        gender => (gender.SampleGlyph(), $"{gender.DisplayName()} のバリエーション", null),
+                        gender => (gender.SampleGlyph(), $"性別: {gender.DisplayName()}", null),
                         s => s.EmojiGender, (s, v) => s.EmojiGender = v))
                     .Tagged("gender person man woman neutral default 性別 男性 女性 人 バリエーション"),
                 r.Action("絵文字の履歴",
