@@ -62,7 +62,9 @@ internal static class CodexTranscripts
             if (windowTitle.Length > 0 && TitlesMatch(t.Title, windowTitle)) return t;
             newest ??= t;
         }
-        return newest;
+        // A window that names its conversation gets that one or none: the newest file is then
+        // another session, often one running in the background, and mixing it in misleads.
+        return windowTitle.Length > 0 ? null : newest;
     }
 
     /// <summary>Rollouts newest first, walking only the day folders since <paramref name="since"/>.</summary>

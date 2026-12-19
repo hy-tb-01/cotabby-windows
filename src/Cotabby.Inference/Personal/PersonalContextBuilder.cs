@@ -110,13 +110,13 @@ public sealed partial class PersonalContextBuilder
         var sb = new StringBuilder();
         if (corpus is { Samples.Count: > 0 })
         {
-            sb.AppendLine("## 書き手の普段の口調サンプル(過去の発言)");
+            sb.AppendLine("## 書き手の普段の口調サンプル(別の会話での過去の発言。話題は無関係なので口調と長さだけ真似る)");
             foreach (var s in corpus.Samples) sb.Append("- ").AppendLine(s);
             sb.AppendLine();
         }
         if (corpus is { Pairs.Count: > 0 })
         {
-            sb.AppendLine("## 過去事例: AIの発言の締め → 書き手の返信");
+            sb.AppendLine("## 過去事例: AIの発言の締め → 書き手の返信(別の会話。反応の仕方だけ参考にし、話題や固有名詞は使わない)");
             foreach (var (a, u) in corpus.Pairs) sb.Append("- AI『…").Append(a).Append("』\n  → 書き手『").Append(u).AppendLine("』");
             sb.AppendLine();
         }
@@ -305,6 +305,12 @@ public sealed partial class PersonalContextBuilder
                         // A load for a window the user has since left must not replace the current one.
                         if (_conversationLoadKey == key || _conversation.Key == key)
                         {
+                            if (_conversation.Key != key || _conversation.Conversation?.Title != found?.Title)
+                            {
+                                _logger.LogInformation(
+                                    "Personal context: window \"{Window}\" reads {Conversation}.", windowTitle,
+                                    found is null ? "no conversation" : $"\"{found.Title}\" ({found.Turns.Count} turns)");
+                            }
                             _conversation = (key, DateTime.UtcNow, found);
                         }
                     }

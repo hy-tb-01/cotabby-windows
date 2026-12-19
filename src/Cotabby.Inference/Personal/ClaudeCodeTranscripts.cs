@@ -54,7 +54,9 @@ internal static partial class ClaudeCodeTranscripts
             if (windowTitle.Length > 0 && TitlesMatch(t.Title, windowTitle)) return t;
             newest ??= t;
         }
-        return newest;
+        // A window that names its conversation gets that one or none: the newest file is then
+        // another session, often one running in the background, and mixing it in misleads.
+        return windowTitle.Length > 0 ? null : newest;
     }
 
     private static IEnumerable<string> Files(string root, DateTime since)

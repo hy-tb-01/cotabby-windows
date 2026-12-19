@@ -68,6 +68,19 @@ public sealed class PersonalContextBuilderTests : IDisposable
     }
 
     [Fact]
+    public void ClaudeCode_ReadsOnlyTheSessionTheWindowNames()
+    {
+        ClaudeTranscript("a", Title("補完の調整"), User("入れて試して"), Assistant("入れました。"));
+        ClaudeTranscript("b", Title("別の作業"), User("記事を書いて"), Assistant("書きました。"));
+        string root = Path.Combine(_root, "claude");
+
+        Assert.Equal("補完の調整", ClaudeCodeTranscripts.Open(root, "補完の調整", [])?.Title);
+        // A window whose session has no transcript gets none, not the newest other session.
+        Assert.Null(ClaudeCodeTranscripts.Open(root, "まだ記録のない会話", []));
+        Assert.NotNull(ClaudeCodeTranscripts.Open(root, "", []));
+    }
+
+    [Fact]
     public void ClaudeCode_LeavesOutWorkFoldersAndScriptedSessions()
     {
         var work = ClaudeTranscript("w", User("仕事の件", cwd: @"E:\ClaudeCode\office_tasks"));
