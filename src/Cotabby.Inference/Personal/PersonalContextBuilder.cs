@@ -378,8 +378,34 @@ public sealed partial class PersonalContextBuilder
         {
             if (tail.EndsWith(suggestion[..n], StringComparison.Ordinal)) return suggestion[n..];
         }
-        return CopiesDraft(suggestion, typed) ? "" : suggestion;
+        return CopiesDraft(suggestion, typed) ? "" : CutRepeatedSentence(suggestion, typed);
     }
+
+    /// <summary>
+    /// Ends a suggestion before the first of its sentences the draft already holds, as in
+    /// 「で同じ候補が出る。ログ見て原因わかったら直して。」 after a draft that already asked
+    /// 「ログ見て原因わかったら直して。」. Only sentences of <see cref="CopiedPrefixLength"/>
+    /// characters or more count, so a short 「了解。」 may be said twice.
+    /// </summary>
+    internal static string CutRepeatedSentence(string suggestion, string typed)
+    {
+        string draft = typed.Length > 400 ? typed[^400..] : typed;
+        int start = 0;
+        while (start < suggestion.Length)
+        {
+            int end = suggestion.IndexOfAny(SentenceEnds, start);
+            end = end < 0 ? suggestion.Length : end + 1;
+            string sentence = suggestion[start..end].Trim();
+            if (start > 0 && sentence.Length >= CopiedPrefixLength && draft.Contains(sentence, StringComparison.Ordinal))
+            {
+                return suggestion[..start];
+            }
+            start = end;
+        }
+        return suggestion;
+    }
+
+    private static readonly char[] SentenceEnds = ['。', '！', '？', '!', '?'];
 
     /// <summary>Characters a suggestion may share with the draft before it counts as a copy.</summary>
     internal const int CopiedPrefixLength = 6;

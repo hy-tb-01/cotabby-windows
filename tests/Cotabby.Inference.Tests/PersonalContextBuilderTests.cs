@@ -293,6 +293,29 @@ public sealed class PersonalContextBuilderTests : IDisposable
     // New text, and a short ending the draft already used, are kept.
     [InlineData("その件は", "一旦置いといて、次はサムネイル画像も作って。", "一旦置いといて、次はサムネイル画像も作って。")]
     [InlineData("試してみる。変な候補", "。", "。")]
+    // A sentence the draft already holds, later in the suggestion, is cut off with what follows.
+    [InlineData("ログ見て原因わかったら直して。が連続", "で同じ候補が出る。ログ見て原因わかったら直して。",
+        "で同じ候補が出る。")]
+    [InlineData("了解。進めて", "おいて。了解。", "おいて。了解。")]
     public void TrimTypedOverlap_drops_repeated_draft_text(string typed, string suggestion, string expected) =>
         Assert.Equal(expected, PersonalContextBuilder.TrimTypedOverlap(suggestion, typed));
+
+    [Theory]
+    [InlineData("続きです。", "続きです。", "Shown")]
+    [InlineData("  ", "", "Empty")]
+    [InlineData("Claudeで試してみる。今これで", "", "RepeatsDraft")]
+    [InlineData("ログ見て原因わかったら直して。", "", "RepeatsDraft")]
+    public void Outcome_tells_a_copied_draft_from_an_empty_answer(string raw, string finished, string expected) =>
+        Assert.Equal(expected, Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.Outcome(
+            raw, new Cotabby.Core.Support.SuggestionNormalizationResult(raw.Trim(), null), finished,
+            "Claudeで試してみる。今これで症状出てるならログ見て。ログ見て原因わかったら直して。"));
+
+    [Fact]
+    public void DraftReminder_ends_the_prompt_with_the_draft_tail()
+    {
+        Assert.Equal("", Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.DraftReminder(" "));
+        string reminder = Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.DraftReminder(new string('あ', 200) + "その件は");
+        Assert.EndsWith("その件は", reminder);
+        Assert.Contains("…", reminder);
+    }
 }

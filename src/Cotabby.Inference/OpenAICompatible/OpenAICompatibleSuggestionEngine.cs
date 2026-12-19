@@ -97,7 +97,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             raw = await _client.GenerateAsync(
                 configuration,
                 _credentials.ReadApiKey(),
-                prompt,
+                personal is null ? prompt : prompt + DraftReminder(request.Prefix),
                 new OpenAICompatibleGenerationOptions(request.MaxTokens, Temperature, TopP),
                 ct,
                 partialHandler,
@@ -116,17 +116,48 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         if (ct.IsCancellationRequested) return string.Empty;
 
         var normalized = normalizer.Normalize(raw);
-        _logger.LogInformation(
-            "Req {ReqId}: endpoint model {Model} answered in {Ms} ms ({Reason}).",
-            request.RequestId, configuration.ModelName,
-            (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, normalized.Suppression?.ToString() ?? "shown");
-        _logger.LogDebug("Req {ReqId}: raw=\"{Raw}\".", request.RequestId, LogText.Escape(raw));
-
         string finished = Finish(normalized.Text);
+        string outcome = Outcome(raw, normalized, finished, personal is not null ? request.Prefix : null);
+        _logger.LogInformation(
+            "Req {ReqId}: endpoint model {Model} answered in {Ms} ms, outcome={Outcome}.",
+            request.RequestId, configuration.ModelName,
+            (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, outcome);
+        _logger.LogDebug("Req {ReqId}: raw=\"{Raw}\".", request.RequestId, LogText.Escape(raw));
         _logger.LogDebug(
             "Req {ReqId}: typed tail \"{Typed}\", suggestion \"{Text}\".", request.RequestId,
             LogText.Escape(request.Prefix.Length > 40 ? request.Prefix[^40..] : request.Prefix), LogText.Escape(finished));
         return finished;
+    }
+
+    /// <summary>
+    /// What became of an answer, for the log: Shown; Empty when the model wrote nothing;
+    /// RepeatsDraft when all it wrote was text the writer had already typed; or Suppressed and the
+    /// cleanup rule that removed it.
+    /// </summary>
+    internal static string Outcome(string raw, SuggestionNormalizationResult normalized, string finished, string? draft)
+    {
+        if (finished.Length > 0) return "Shown";
+        string answer = raw.Trim();
+        if (answer.Length == 0) return "Empty";
+        if (draft is not null
+            && (draft.Contains(answer, StringComparison.Ordinal)
+                || PersonalContextBuilder.CopiesDraft(answer, draft)
+                || PersonalContextBuilder.CopiesDraft(normalized.Text, draft)))
+        {
+            return "RepeatsDraft";
+        }
+        return normalized.Suppression is { } suppression ? "Suppressed:" + suppression : "Empty";
+    }
+
+    /// <summary>
+    /// Repeats the end of the draft after the field's text, so the last thing the model reads is
+    /// where it has to continue from and what it must not write again.
+    /// </summary>
+    internal static string DraftReminder(string typed)
+    {
+        if (typed.Trim().Length == 0) return "";
+        string tail = typed.Length > 120 ? "…" + typed[^120..] : typed;
+        return "\n\n## 入力済みの文字(この直後から続ける。ここにある文や言い回しは二度と書かない)\n" + tail;
     }
 
     /// <summary>
