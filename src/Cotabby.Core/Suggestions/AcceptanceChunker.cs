@@ -40,8 +40,10 @@ public static class AcceptanceChunker
                 && SpacelessWordEnd(remaining, tokenStart, index) is { } wordEnd
                 && wordEnd > tokenStart)
             {
+                // Japanese reads in bunsetsu, so the particles and endings after a word ride along.
+                wordEnd = JapaneseBunsetsuEnd(remaining, tokenStart, Math.Min(wordEnd, index), index);
                 // Bind a following CJK punctuation run to the word so one accept takes both.
-                index = EndOfCjkPunctuationRun(remaining, Math.Min(wordEnd, index), index, includingOpeners: false);
+                index = EndOfCjkPunctuationRun(remaining, wordEnd, index, includingOpeners: false);
             }
             else if (BindsToPrecedingSpacelessWord(first) || IsCjkOpeningBracket(first))
             {
@@ -219,6 +221,70 @@ public static class AcceptanceChunker
         }
         return false;
     }
+
+    /// <summary>Longest bunsetsu one accept takes, so an all-hiragana run cannot swallow a sentence.</summary>
+    private const int MaxBunsetsuLength = 16;
+
+    // Hiragana segments that start a new bunsetsu even though they are short.
+    private static readonly HashSet<string> JapaneseBunsetsuStarters =
+    [
+        "もう", "まだ", "また", "とても", "すごく", "ちょっと", "いい", "よい", "これ", "それ", "あれ",
+        "この", "その", "あの", "ここ", "そこ", "こちら", "そちら", "ぜひ", "ずっと", "やはり",
+        "やっぱり", "かなり", "たぶん", "きっと", "こと", "もの", "とき", "ため", "ほう", "みんな",
+        "あと", "では", "でも", "しかし", "なお", "ただ", "まず", "さらに", "そして", "ところで",
+    ];
+
+    // Particles, auxiliaries and endings of three or more letters that still belong to the
+    // preceding word. Shorter hiragana segments are taken as endings unless listed above.
+    private static readonly HashSet<string> JapaneseLongFunctionSegments =
+    [
+        "ですが", "でした", "でしょう", "しょう", "だろう", "ました", "ません", "ましょう",
+        "けれど", "けれども", "ながら", "ください", "くださ", "いただ", "ばかり", "くらい", "ぐらい",
+        "ような", "ように", "ようです", "られる", "させる", "ている", "ていた", "ておき", "ており",
+        "なので", "だから", "ですね", "ますね", "ですよ", "ますよ", "だけど", "のです", "んです",
+        "しかっ", "かった", "なかっ", "できる", "しまい", "しまっ",
+    ];
+
+    private static readonly HashSet<string> JapaneseClosingParticles =
+        ["が", "を", "に", "へ", "は", "も", "の", "や", "と", "から", "より"];
+
+    /// <summary>
+    /// Extends a Japanese word over the hiragana particles and endings that follow it, so one
+    /// accept takes a bunsetsu such as 打ち合わせの or 共有いただけますでしょうか rather than a single
+    /// dictionary word. Text in other scripts, and segments that start a new bunsetsu, end it.
+    /// </summary>
+    private static int JapaneseBunsetsuEnd(string text, int start, int wordEnd, int limit)
+    {
+        if (!IsJapaneseWordStart(Rune.GetRuneAt(text, start))) return wordEnd;
+        int end = wordEnd;
+        while (end < limit)
+        {
+            if (SpacelessWordEnd(text, end, limit) is not { } next || next <= end || next > limit) break;
+            var segment = text[end..next];
+            if (!IsAllHiragana(segment) || !IsJapaneseFunctionSegment(segment)) break;
+            if (next - start > MaxBunsetsuLength) break;
+            end = next;
+            // A case particle closes the bunsetsu, so what follows starts the next accept.
+            if (JapaneseClosingParticles.Contains(segment)) break;
+        }
+        return end;
+    }
+
+    private static bool IsJapaneseWordStart(Rune rune) =>
+        rune.Value is >= 0x3040 and <= 0x30FF or >= 0x4E00 and <= 0x9FFF or >= 0x3400 and <= 0x4DBF;
+
+    private static bool IsAllHiragana(string segment)
+    {
+        foreach (var c in segment)
+        {
+            if (c is < '\u3041' or > '\u309F') return false;
+        }
+        return segment.Length > 0;
+    }
+
+    private static bool IsJapaneseFunctionSegment(string segment) =>
+        !JapaneseBunsetsuStarters.Contains(segment)
+        && (segment.Length <= 2 || JapaneseLongFunctionSegments.Contains(segment));
 
     public static int? ScriptRunWordEnd(string text, int start, int limit)
     {

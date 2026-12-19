@@ -41,7 +41,13 @@ public sealed class OpenAICompatibleApiClient : IDisposable
     {
         // Each request carries its own timeout, so the client-wide 100 second default must not win.
         _http = new HttpClient(handler ?? new SocketsHttpHandler()) { Timeout = Timeout.InfiniteTimeSpan };
+        // Identify the client honestly, and send one stable session id per app run. OpenCode Go
+        // requires x-opencode-session for routing and prompt caching; other servers ignore it.
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Cotabby-Windows/0.2");
+        _http.DefaultRequestHeaders.Add("x-opencode-session", SessionId);
     }
+
+    private static readonly string SessionId = "cotabby-" + Guid.NewGuid().ToString("N");
 
     public void Dispose() => _http.Dispose();
 
@@ -99,7 +105,8 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         string prompt,
         OpenAICompatibleGenerationOptions options,
         CancellationToken ct = default,
-        Action<string>? onPartialRawText = null)
+        Action<string>? onPartialRawText = null,
+        string? personalContext = null)
     {
         RequireModelName(configuration);
 
@@ -112,7 +119,7 @@ public sealed class OpenAICompatibleApiClient : IDisposable
                     options.MaxPredictionTokens, options.Temperature, options.TopP)
                 : new ChatCompletionRequest(
                     configuration.ModelName,
-                    [new ChatMessage("user", ChatInstruction + prompt)],
+                    ChatMessagesFor(prompt, personalContext),
                     Stream: true,
                     options.MaxPredictionTokens, options.Temperature, options.TopP,
                     ReasoningEffort: "none")),
@@ -158,6 +165,57 @@ public sealed class OpenAICompatibleApiClient : IDisposable
     private const string ChatInstruction =
         "Continue the text at the end of the context. Reply with only new continuation " +
         "text; do not repeat or quote existing text.\n\n";
+
+    // Japanese text gets its own instruction. The model is asked to predict what the writer means
+    // to say next from the whole context, in the writer's own voice, and to stop at a sentence end
+    // so the ghost text stays short enough to read at a glance.
+    private const string JapaneseChatInstruction =
+        "あなたは日本語の入力補完エンジンです。以下の文脈の最後(カーソル位置)に続けて、" +
+        "書き手が次に書きたいことを予測し、その続きの文字列だけを出力してください。\n" +
+        "- 前の文脈から話題・意図・相手との関係を読み取り、書き手本人が書きそうな自然な続きにする\n" +
+        "- 文体(です・ます調/だ・である調)、口調、一人称、表記の癖を直前の文章に合わせる\n" +
+        "- 既存の文章を繰り返したり引用したりしない。説明・前置き・かぎ括弧での囲みは付けない\n" +
+        "- 単語の間に空白を入れない\n" +
+        "- 文の途中なら、その文を自然に言い切るところ(。や！や？)までで止める\n\n";
+
+    // With the writer's own context the model predicts what this person types next, in their voice.
+    // Adapted from the owner's HermesGhost prompt.
+    private const string PersonalChatInstruction =
+        "あなたは書き手本人になりきって、入力欄のカーソル位置に次に打つ文字列を先読みする予測エンジンです。" +
+        "書くのは書き手の発言だけで、アシスタント(相手のAI)の発言・作業報告・提案は絶対に書かない。" +
+        "書き手はAIアシスタントに仕事を丸投げする人で、返信は短く即断型です。\n" +
+        "手順(頭の中だけで行う): (1)直近の会話があれば、最後のアシスタント発言の締め(提案・選択肢・質問・報告)を特定 " +
+        "(2)過去の『AIの締め→書き手の返信』事例から、この人がどう反応するか(承認して次を指示/却下して別案/確認の質問/追加要望)を判断 " +
+        "(3)その反応を、文脈の固有名詞・数値・ツール名を使って具体的に書く。会話がない入力欄では、文脈から自然な続きを書き手の口調で書く。\n" +
+        "- 前のめりに踏み込む: 『了解』『いいね』だけの相づちや無難な一般論で終わらせない\n" +
+        "- 選択肢や番号付きの提案があれば、書き手の傾向から選んで番号や名前で答える\n" +
+        "- 書き手の口調で書く(アシスタントの敬語・絵文字・説明調は禁止)。口調サンプルの語尾・長さを真似る\n" +
+        "- 入力途中の文章がある場合、その書き出しの意図に沿って続きだけを書く。入力済みの文字は繰り返さない" +
+        "(例: 入力途中が『その方針でテスト』なら『まで進めて、結果だけ教えて。』だけを出す)\n" +
+        "- 最大80文字、改行なし。前置き・説明・引用符・かぎ括弧での囲みは付けない。単語の間に空白を入れない\n" +
+        "- 出力は予測テキストのみ\n";
+
+    private static List<ChatMessage> ChatMessagesFor(string prompt, string? personalContext) =>
+        string.IsNullOrWhiteSpace(personalContext)
+            ? [new ChatMessage("user", ChatInstructionFor(prompt) + prompt)]
+            :
+            [
+                new ChatMessage("system", PersonalChatInstruction),
+                new ChatMessage("user",
+                    personalContext + "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt),
+            ];
+
+    private static string ChatInstructionFor(string prompt) =>
+        ContainsKana(prompt) ? JapaneseChatInstruction : ChatInstruction;
+
+    private static bool ContainsKana(string text)
+    {
+        foreach (var c in text)
+        {
+            if (c is >= '\u3040' and <= '\u30FF') return true;
+        }
+        return false;
+    }
 
     private static void RequireModelName(OpenAICompatibleEndpointConfiguration configuration)
     {
