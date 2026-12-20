@@ -1,6 +1,7 @@
 using Cotabby.Core.Context;
 using Cotabby.Core.Focus;
 using Cotabby.Core.History;
+using Cotabby.Core.Input;
 using Cotabby.Core.Suggestions;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -267,6 +268,28 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
         reader.Topic = "the travel plans for the conference in Lisbon";
 
         await Shown(" see you there");
+    }
+
+    [Fact]
+    public async Task ChangedScreenText_LeavesANewEmptyFieldSuggestionUpForAWhile()
+    {
+        var reader = WatchTheScreen();
+        Coordinator.Settings = SuggestionSettings.Default with { ScreenContext = true, UsesEndpoint = true };
+        Coordinator.EmptyFieldScreenSettle = TimeSpan.Zero;
+        Coordinator.EmptyFieldKeepFor = TimeSpan.FromMilliseconds(800);
+        Engine.Completion = r => r.Prefix.Length > 0 ? ""
+            : r.ScreenContext.Contains("travel") ? "旅程を確認します" : "了解、そのまま進めて";
+        Type("a");
+        await Settled();
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text(""));
+        await Shown("了解、そのまま進めて");
+
+        reader.Topic = "the travel plans for the conference in Lisbon";
+        await Task.Delay(300);
+        Assert.Equal("了解、そのまま進めて", Overlay.Text);
+
+        await Shown("旅程を確認します");
     }
 
     [Fact]

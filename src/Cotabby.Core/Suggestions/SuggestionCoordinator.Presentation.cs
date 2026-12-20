@@ -11,6 +11,15 @@ public sealed partial class SuggestionCoordinator
     public const string WorkingChipText = "予測中…";
     public const string NothingChipText = "候補なし";
 
+    /// <summary>
+    /// How long a suggestion in an empty field stays before a change of the screen beside it may
+    /// replace it, so there is time to read it.
+    /// </summary>
+    public TimeSpan EmptyFieldKeepFor { get; set; } = TimeSpan.FromSeconds(5);
+
+    // When the visible suggestion was shown, as a timestamp of the clock.
+    private long _sessionShownAt;
+
     /// <summary>How long the chip that says an empty field got no suggestion stays up.</summary>
     public TimeSpan NothingChipFor { get; set; } = TimeSpan.FromSeconds(1.5);
 
@@ -103,6 +112,7 @@ public sealed partial class SuggestionCoordinator
 
         _chipRequestId = null;
         _session = session;
+        _sessionShownAt = _clock.GetTimestamp();
         _sessionField = field;
         _shownPrecedingLength = field.PrecedingText.Length;
         // A partial is remembered once it stops growing, when it is cleared.

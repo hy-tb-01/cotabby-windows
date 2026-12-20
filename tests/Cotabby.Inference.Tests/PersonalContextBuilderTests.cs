@@ -232,6 +232,15 @@ public sealed class PersonalContextBuilderTests : IDisposable
     public void Quoted_TakesTheMarksOffHeadings() =>
         Assert.Equal("■ 結果\n本文 ## そのまま", PersonalContextBuilder.Quoted("## 結果\n本文 ## そのまま"));
 
+    [Theory]
+    [InlineData("claude", "")]
+    [InlineData("Codex", "")]
+    [InlineData("antigravity", "")]
+    [InlineData("slack", "画面の文字")]
+    public void The_agent_apps_send_no_screen_text(string process, string expected) =>
+        Assert.Equal(expected, Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.WithoutAgentScreen(
+            Request(process, "社内 — Claude") with { ScreenContext = "画面の文字" }).ScreenContext);
+
     private static SuggestionRequest Request(string process, string title, string prefix = "了解") => new()
     {
         RequestId = "r", Prefix = prefix, Suffix = "", SingleLine = true, MaxTokens = 40,

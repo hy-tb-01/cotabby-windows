@@ -310,6 +310,18 @@ public sealed partial class SuggestionCoordinator
     /// again too: a chat app can show another conversation with the same title and field, and a
     /// suggestion or an answer built on the old screen must not outlive it.
     /// </summary>
+    /// <summary>Handles a screen change again once the suggestion it was held for has been up long enough.</summary>
+    private async Task RecheckScreenLaterAsync(FocusedField field, string requestId, TimeSpan wait)
+    {
+        await Task.Delay(wait, _clock, CancellationToken.None).ConfigureAwait(false);
+        Post(() =>
+        {
+            // Another suggestion, or none, means the screen has been answered since.
+            if (_session?.RequestId != requestId) return;
+            OnScreenExcerptChanged(field);
+        });
+    }
+
     private void OnScreenExcerptChanged(FocusedField field) => Post(() =>
     {
         if (_disposed || FocusIdentity(field) != _focusIdentity) return;
@@ -329,6 +341,13 @@ public sealed partial class SuggestionCoordinator
             // after a message is sent. The request waits until the screen has held still, so a
             // streaming answer asks once at its end, and stops following a while after the last key.
             followsConversation = true;
+            // A suggestion just shown is left up long enough to read, and the change is looked at again then.
+            if (_session is { } shown && _clock.GetElapsedTime(_sessionShownAt) is var age && age < EmptyFieldKeepFor)
+            {
+                _logger.LogDebug("The screen text changed while the empty field's suggestion is new; it stays for now.");
+                _ = RecheckScreenLaterAsync(field, shown.RequestId, EmptyFieldKeepFor - age);
+                return;
+            }
         }
         else if (_session is not null && _clock.GetElapsedTime(Volatile.Read(ref _lastTypedAt)) < ScreenChangeGrace)
         {

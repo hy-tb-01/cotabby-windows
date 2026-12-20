@@ -61,6 +61,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         var configuration = endpoint.Configuration
             ?? throw new OpenAICompatibleEndpointException(endpoint.Error!.Value);
 
+        request = WithoutAgentScreen(request);
         var prompt = CompletionPipeline.EndpointPrompt(request);
         bool emptyField = request.Prefix.Trim().Length == 0;
         if (prompt.Length == 0 && !emptyField) return string.Empty;
@@ -176,6 +177,16 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     /// </summary>
     internal const string EmptyFieldNote =
         "\n\n## 入力欄は空(書き手はまだ何も打っていない。直近の会話を受けて、書き手が次に送る発言を書き出しから書く)";
+
+    /// <summary>
+    /// Drops the screen text of the three agent apps before anything leaves the PC. Their
+    /// transcripts already carry the conversation, and one left out as work must not reach the
+    /// endpoint through its screen instead, including before its transcript has been read.
+    /// </summary>
+    internal static SuggestionRequest WithoutAgentScreen(SuggestionRequest request) =>
+        request.ScreenContext.Length > 0 && PersonalContextBuilder.AppOf(request.ProcessName) is not null
+            ? request with { ScreenContext = "" }
+            : request;
 
     /// <summary>The screen of an app with no transcript, as the conversation an empty field continues.</summary>
     internal static string ScreenConversation(string screen) =>
