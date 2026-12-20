@@ -35,4 +35,12 @@ public sealed class SuggestionSettingsTests
     public void MaxTokensFor_DoublesUpToTheCapOnlyForMultiLineRequests(
         int highWords, bool allowMultiLine, bool singleLine, int expected) =>
         Assert.Equal(expected, Settings(highWords, ["Russian"], allowMultiLine).MaxTokensFor(singleLine));
+
+    [Theory]
+    [InlineData(true, new[] { "English", "Japanese" }, SuggestionSettings.EndpointJapaneseTokens)]
+    [InlineData(true, new[] { "Japanese" }, SuggestionSettings.EndpointJapaneseTokens)]
+    [InlineData(false, new[] { "English", "Japanese" }, 16)]
+    [InlineData(true, new[] { "English" }, 16)]
+    public void MaxTokensFor_GivesAnEndpointRoomForAWholeJapaneseSentence(bool endpoint, string[] languages, int expected) =>
+        Assert.Equal(expected, (Settings(12, languages) with { UsesEndpoint = endpoint }).MaxTokensFor(singleLine: true));
 }

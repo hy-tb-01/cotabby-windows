@@ -328,7 +328,30 @@ public sealed partial class SuggestionCoordinator : IAsyncDisposable
     /// carry a suggestion, a late answer, a prefetch or a dismissal into the next conversation.
     /// The unsaved-changes mark of an editor's title does not count.
     /// </summary>
-    private static string FocusIdentity(FocusedField field) => $"{ScreenContextSource.IdentityOf(field)}:{field.HelpText}";
+    private string FocusIdentity(FocusedField field)
+    {
+        string place = ScreenContextSource.IdentityOf(field);
+        // A chat composer such as Claude's shows its placeholder only while it is empty, so the
+        // first text in it takes the placeholder away. That is still the same field, so a field
+        // without one counts under the last placeholder it showed. Another placeholder, as when
+        // a chat app switches conversations in the same composer, is still another field.
+        string help = field.HelpText ?? "";
+        if (help.Length > 0)
+        {
+            if (_placeholders.Count > MaxRememberedPlaceholders) _placeholders.Clear();
+            _placeholders[place] = help;
+        }
+        else if (_placeholders.TryGetValue(place, out var shown))
+        {
+            help = shown;
+        }
+        return $"{place}:{help}";
+    }
+
+    /// <summary>The last placeholder each field showed, read from the UI thread and the pool alike.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _placeholders = new(StringComparer.Ordinal);
+
+    private const int MaxRememberedPlaceholders = 64;
 
     /// <summary>Dismissals hold within one field, so the same words stay offered in another. The memory lives in this process only.</summary>
     private static ulong DismissalScope(FocusedField field) =>

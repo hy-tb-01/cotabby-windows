@@ -135,6 +135,24 @@ public sealed class SuggestionCoordinatorContinuationTests : CoordinatorHarness
         Assert.DoesNotContain(Engine.Requests, r => r.Prefix == "ask " + word);
     }
 
+    [Fact]
+    public async Task APlaceholderThatGoesOnAccept_KeepsThePrefetchedContinuation()
+    {
+        // A chat composer such as Claude's shows its placeholder only while it is empty, so the
+        // first text accepted into it takes the placeholder away. That is the same field.
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
+        Engine.Completion = r => r.Prefix.Length == 0 ? "上限を100文字に上げて、" : r.Prefix == "上限を100文字に上げて、" ? "再開も直して。" : "";
+        Focus.PlaceholderWhenEmpty = "Reply to Claude";
+        Focus.Focus(Fields.Text("", process: "claude") with { HelpText = "Reply to Claude" });
+        Coordinator.Summon();
+        await Shown("上限を100文字に上げて、");
+
+        Assert.True(Hook.Press(Backtick));
+
+        await Shown("再開も直して。");
+        Assert.Single(Engine.Requests, r => r.Prefix == "上限を100文字に上げて、");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

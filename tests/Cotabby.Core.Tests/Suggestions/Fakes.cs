@@ -252,8 +252,12 @@ internal sealed class FakeFocus : IFocusTracker, ITextInserter
         {
             var updated = _field!.Text + text;
             _field = _field with { Text = updated, CaretOffset = updated.Length };
+            if (PlaceholderWhenEmpty is { } placeholder) _field = _field with { HelpText = updated.Length == 0 ? placeholder : "" };
         }
     }
+
+    /// <summary>When set, the field shows this placeholder only while it is empty, as a chat composer does.</summary>
+    public string? PlaceholderWhenEmpty { get; set; }
 
     /// <summary>Deletes the character before the caret, as Backspace does.</summary>
     public void DeleteBack()

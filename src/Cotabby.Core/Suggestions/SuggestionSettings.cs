@@ -99,8 +99,17 @@ public sealed record SuggestionSettings
     {
         int single = Math.Max(MinTokens, SuggestionWordRange.PredictionTokenBudget(
             WordRange.HighWords, LanguageCatalog.EffectiveTokensPerWord(Languages)));
-        return singleLine || !AllowMultiLine ? single : Math.Min(single * 2, MaxMultiLineTokens);
+        int budget = singleLine || !AllowMultiLine ? single : Math.Min(single * 2, MaxMultiLineTokens);
+        // A word count means little in Japanese, and a whole reply to an assistant runs to about
+        // 100 characters, a token or so each. The endpoint is told to stop at a sentence end, so
+        // the larger budget only lets that sentence finish instead of breaking off mid-word.
+        return UsesEndpoint && Languages.Any(l => l.Equals("Japanese", StringComparison.OrdinalIgnoreCase))
+            ? Math.Max(budget, EndpointJapaneseTokens)
+            : budget;
     }
+
+    /// <summary>The smallest budget an endpoint gets for Japanese, enough for about 100 characters.</summary>
+    public const int EndpointJapaneseTokens = 100;
 
     public const int MaxMultiLineTokens = 120;
 
