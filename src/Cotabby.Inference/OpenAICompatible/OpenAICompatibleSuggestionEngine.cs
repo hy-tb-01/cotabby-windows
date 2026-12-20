@@ -148,8 +148,8 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             string sent = personal is null ? prompt : prompt + (emptyField ? EmptyFieldNote : DraftReminder(request.Prefix));
             if (work)
             {
-                var (system, user) = OpenAICompatibleApiClient.ChatTextFor(sent, personal);
-                workAnswer = await _workModel!.GenerateAsync(system, user, request.MaxTokens, ct, partialHandler).ConfigureAwait(false);
+                var (system, context, field) = OpenAICompatibleApiClient.ChatTextFor(sent, personal);
+                workAnswer = await _workModel!.GenerateAsync(system, context, field, request.MaxTokens, ct, partialHandler).ConfigureAwait(false);
                 raw = workAnswer.Text;
             }
             else
@@ -188,7 +188,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             decimal spent;
             lock (_logger) spent = _workSpentUsd += price;
             cost = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $" cost=${price:0.000000} (in={workAnswer.InputTokens}, out={workAnswer.OutputTokens}), ${spent:0.0000} since start.");
+                $" cost=${price:0.000000} (in={workAnswer.InputTokens}, cached={workAnswer.CacheReadTokens}, cache write={workAnswer.CacheWriteTokens}, out={workAnswer.OutputTokens}), ${spent:0.0000} since start.");
         }
         _logger.LogInformation(
             "Req {ReqId}: {Destination} answered in {Ms} ms, outcome={Outcome}.{Cost}",

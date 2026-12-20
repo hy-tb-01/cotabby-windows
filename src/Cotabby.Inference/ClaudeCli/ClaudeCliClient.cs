@@ -39,8 +39,8 @@ public sealed class ClaudeCliClient : IWorkModel
 
     /// <summary>The CLI runs on the subscription, so no request has a price of its own, and it cannot stream.</summary>
     async Task<WorkAnswer> IWorkModel.GenerateAsync(
-        string systemPrompt, string userMessage, int maxTokens, CancellationToken ct, Action<string>? onPartial) =>
-        new(await GenerateAsync(systemPrompt, userMessage, ct).ConfigureAwait(false));
+        string systemPrompt, string? context, string field, int maxTokens, CancellationToken ct, Action<string>? onPartial) =>
+        new(await GenerateAsync(systemPrompt, context + field, ct).ConfigureAwait(false));
 
     /// <summary>The arguments of one request, apart from the user message, which goes on standard input.</summary>
     internal static IReadOnlyList<string> Arguments(string systemPrompt) =>

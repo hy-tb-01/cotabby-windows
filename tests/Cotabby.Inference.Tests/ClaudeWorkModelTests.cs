@@ -31,6 +31,16 @@ public class ClaudeWorkModelTests : IDisposable
     }
 
     [Fact]
+    public void Cost_BillsCacheReadsAtATenthAndWritesAtOneAndAQuarter()
+    {
+        // 100 fresh tokens, 8,000 read from the cache, 0 written, 20 out.
+        Assert.Equal((100 * 0.10m + 8_000 * 0.01m + 20 * 0.50m) / 1_000_000m, ClaudeApiWorkModel.Cost(100, 20, 8_000, 0));
+        Assert.Equal((100 * 0.10m + 8_000 * 0.125m + 20 * 0.50m) / 1_000_000m, ClaudeApiWorkModel.Cost(100, 20, 0, 8_000));
+        // The long-prompt rate counts the cached tokens too.
+        Assert.Equal((10 * 0.50m + 120_000 * 0.05m) / 1_000_000m, ClaudeApiWorkModel.Cost(10, 0, 120_000, 0));
+    }
+
+    [Fact]
     public void ApiModel_IsAvailableOnlyOnceAKeyIsStored()
     {
         var store = new InMemoryCredentialStore(null);
@@ -52,7 +62,7 @@ public class ClaudeWorkModelTests : IDisposable
         var logger = new LinesLogger();
         var work = new FakeWorkModel("Claude API model test", available: true)
         {
-            Answer = new WorkAnswer(" world", 1_000, 10, 0.000105m),
+            Answer = new WorkAnswer(" world", 1_000, 10, 0.000105m, 8_000, 0),
         };
         var engine = new OpenAICompatibleSuggestionEngine(
             _client, new InMemoryCredentialStore(null),
@@ -65,7 +75,7 @@ public class ClaudeWorkModelTests : IDisposable
         Assert.Empty(_server.Requests);
         Assert.Equal(1, work.Calls);
         Assert.Contains(logger.Lines, l => l.Contains("Claude API model test (work session)")
-            && l.Contains("cost=$0.000105 (in=1000, out=10)") && l.Contains("$0.0001 since start"));
+            && l.Contains("cost=$0.000105 (in=1000, cached=8000, cache write=0, out=10)") && l.Contains("$0.0001 since start"));
     }
 
     private sealed class FakeWorkModel(string name, bool available) : IWorkModel
@@ -76,7 +86,7 @@ public class ClaudeWorkModelTests : IDisposable
         public bool IsAvailable => available;
 
         public Task<WorkAnswer> GenerateAsync(
-            string systemPrompt, string userMessage, int maxTokens, CancellationToken ct, Action<string>? onPartial = null)
+            string systemPrompt, string? context, string field, int maxTokens, CancellationToken ct, Action<string>? onPartial = null)
         {
             Calls++;
             return Task.FromResult(Answer);

@@ -200,11 +200,13 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         "- 出力は予測テキストのみ\n";
 
     /// <summary>The system prompt and the user message of a chat request, for a client that sends them itself.</summary>
-    internal static (string System, string User) ChatTextFor(string prompt, string? personalContext) =>
+    /// <summary>The chat text split for a cache: the system prompt, the conversation (null without one), and the field.</summary>
+    internal static (string System, string? Context, string Field) ChatTextFor(string prompt, string? personalContext) =>
         string.IsNullOrWhiteSpace(personalContext)
-            ? (ChatInstructionFor(prompt).TrimEnd(), prompt)
+            ? (ChatInstructionFor(prompt).TrimEnd(), null, prompt)
             : (PersonalChatInstruction.TrimEnd(),
-                personalContext + "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt);
+                personalContext,
+                "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt);
 
     private static List<ChatMessage> ChatMessagesFor(string prompt, string? personalContext) =>
         string.IsNullOrWhiteSpace(personalContext)

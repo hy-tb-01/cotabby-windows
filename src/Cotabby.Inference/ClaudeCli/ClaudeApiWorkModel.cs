@@ -22,6 +22,16 @@ public sealed class ClaudeApiWorkModel(IOpenAICompatibleCredentialStore credenti
     internal const decimal LongInputPerMillion = 0.50m;
     internal const decimal LongOutputPerMillion = 2.50m;
 
+    // Prompt cache, 5-minute entries: a read is a tenth of the input price, a write 1.25 times it.
+    private const decimal CacheReadFactor = 0.1m;
+    private const decimal CacheWriteFactor = 1.25m;
+
+    /// <summary>
+    /// The least the model may write. The suggestion is cut to a line or a sentence afterwards, and a
+    /// stop at the cap mid-sentence leaves less to show, so leave it room; it usually stops far sooner.
+    /// </summary>
+    internal const int MinOutputTokens = 256;
+
     private readonly object _gate = new();
     private (string Key, AnthropicClient Client)? _client;
 
@@ -30,25 +40,38 @@ public sealed class ClaudeApiWorkModel(IOpenAICompatibleCredentialStore credenti
     public bool IsAvailable => Key() is not null;
 
     /// <summary>The price of one request in US dollars.</summary>
-    internal static decimal Cost(long inputTokens, long outputTokens)
+    /// <param name="inputTokens">Uncached input tokens, as usage reports them (cache tokens are counted apart).</param>
+    internal static decimal Cost(long inputTokens, long outputTokens, long cacheReadTokens = 0, long cacheWriteTokens = 0)
     {
-        bool longPrompt = inputTokens > LongPromptTokens;
-        return (inputTokens * (longPrompt ? LongInputPerMillion : InputPerMillion)
-            + outputTokens * (longPrompt ? LongOutputPerMillion : OutputPerMillion)) / 1_000_000m;
+        bool longPrompt = inputTokens + cacheReadTokens + cacheWriteTokens > LongPromptTokens;
+        decimal input = longPrompt ? LongInputPerMillion : InputPerMillion;
+        decimal output = longPrompt ? LongOutputPerMillion : OutputPerMillion;
+        return (inputTokens * input
+            + cacheReadTokens * input * CacheReadFactor
+            + cacheWriteTokens * input * CacheWriteFactor
+            + outputTokens * output) / 1_000_000m;
     }
 
     public async Task<WorkAnswer> GenerateAsync(
-        string systemPrompt, string userMessage, int maxTokens, CancellationToken ct, Action<string>? onPartial = null)
+        string systemPrompt, string? context, string field, int maxTokens, CancellationToken ct, Action<string>? onPartial = null)
     {
+        // Two cache breakpoints: the system prompt, which never changes, and the conversation, which
+        // changes only when a turn is added. The field comes last, uncached, since every keystroke changes it.
+        var content = new List<ContentBlockParam>();
+        if (!string.IsNullOrEmpty(context))
+        {
+            content.Add(new TextBlockParam { Text = context, CacheControl = new CacheControlEphemeral() });
+        }
+        content.Add(new TextBlockParam { Text = field });
         var client = Client() ?? throw new InvalidOperationException("No Claude API key is stored.");
         var parameters = new MessageCreateParams
         {
             Model = Model,
             // A suggestion is a line at most; thinking would only delay it.
-            MaxTokens = Math.Max(maxTokens, 64),
+            MaxTokens = Math.Max(maxTokens, MinOutputTokens),
             Thinking = new ThinkingConfigDisabled(),
-            System = systemPrompt,
-            Messages = [new UserMessageParam { Content = userMessage }],
+            System = new List<TextBlockParam> { new() { Text = systemPrompt, CacheControl = new CacheControlEphemeral() } },
+            Messages = [new UserMessageParam { Content = content }],
         };
 
         var aggregator = new MessageContentAggregator();
@@ -64,8 +87,10 @@ public sealed class ClaudeApiWorkModel(IOpenAICompatibleCredentialStore credenti
         var message = aggregator.Message();
         long input = message.Usage.InputTokens;
         long output = message.Usage.OutputTokens;
+        long cacheRead = message.Usage.CacheReadInputTokens ?? 0;
+        long cacheWrite = message.Usage.CacheCreationInputTokens ?? 0;
         string answer = string.Concat(message.Content.Select(b => b.Value).OfType<TextBlock>().Select(b => b.Text));
-        return new WorkAnswer(answer, input, output, Cost(input, output));
+        return new WorkAnswer(answer, input, output, Cost(input, output, cacheRead, cacheWrite), cacheRead, cacheWrite);
     }
 
     private string? Key()
