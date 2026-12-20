@@ -1,11 +1,12 @@
 namespace Cotabby.Core.Input;
 
-/// <summary>The three recordable shortcuts.</summary>
+/// <summary>The recordable shortcuts.</summary>
 public enum ShortcutAction
 {
     AcceptWord,
     AcceptAll,
     Toggle,
+    Summon,
 }
 
 /// <summary>The bindings a conflict check compares against.</summary>
@@ -14,7 +15,8 @@ public sealed record ShortcutBindings(
     KeyBinding AcceptWord,
     KeyBinding AcceptAll,
     KeyBinding Toggle,
-    IReadOnlyList<PerAppShortcutOverride> Overrides);
+    IReadOnlyList<PerAppShortcutOverride> Overrides,
+    KeyBinding Summon = default);
 
 /// <summary>Keeps the shortcuts unambiguous, so one key never means two actions.</summary>
 public static class ShortcutConflicts
@@ -23,6 +25,7 @@ public static class ShortcutConflicts
     {
         ShortcutAction.AcceptWord => "単語を確定",
         ShortcutAction.AcceptAll => "候補をすべて確定",
+        ShortcutAction.Summon => "候補を呼び出す",
         _ => "Cotabbyのオン/オフ",
     };
 
@@ -82,6 +85,7 @@ public static class ShortcutConflicts
     {
         ShortcutAction.AcceptWord => bindings.AcceptWord,
         ShortcutAction.AcceptAll => bindings.AcceptAll,
+        ShortcutAction.Summon => bindings.Summon,
         _ => bindings.Toggle,
     };
 

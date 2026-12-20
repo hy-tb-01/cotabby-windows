@@ -355,6 +355,36 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
     }
 
     [Fact]
+    public async Task ASummon_AsksTheEndpointEvenWhereEmptyFieldsAreOff()
+    {
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true, SuggestInEmptyField = false };
+        Engine.Completion = r => r.Prefix.Length == 0 && r.Forced ? "了解、そのまま進めて" : "";
+        Type("a");
+        await Settled();
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text(""));
+        await Settled();
+        Assert.Equal("", Overlay.Text);
+
+        Coordinator.Summon();
+
+        await Shown("了解、そのまま進めて");
+    }
+
+    [Fact]
+    public async Task ASummon_AnswersInsideAWord()
+    {
+        Engine.Completion = r => r.Forced ? "lo world" : "";
+        Type("hel");
+        await Settled();
+        Assert.Equal("", Overlay.Text);
+
+        Coordinator.Summon();
+
+        await Eventually(() => Engine.Requests.Any(r => r.Forced && r.Prefix == "hel"), "the summon asks the engine");
+    }
+
+    [Fact]
     public async Task AnEmptiedField_AsksNothingOfTheLocalModel()
     {
         Engine.Completion = r => r.Prefix.Length == 0 ? "anything" : "";

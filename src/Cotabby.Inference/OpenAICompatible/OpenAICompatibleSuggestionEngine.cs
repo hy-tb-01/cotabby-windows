@@ -74,6 +74,13 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         {
             _logger.LogWarning(ex, "Req {ReqId}: personal context could not be built.", request.RequestId);
         }
+        // A summon in an app with no transcript to read goes by what its screen shows. The three
+        // agents are read from their transcripts alone: one left out, as a work session is, stays out.
+        if (emptyField && personal is null && request.Forced && PersonalContextBuilder.AppOf(request.ProcessName) is null
+            && request.ScreenContext.Trim().Length > 0)
+        {
+            personal = ScreenConversation(request.ScreenContext);
+        }
         // An empty field is only worth a request when there is a conversation to continue.
         if (emptyField && personal is null)
         {
@@ -169,6 +176,11 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     /// </summary>
     internal const string EmptyFieldNote =
         "\n\n## 入力欄は空(書き手はまだ何も打っていない。直近の会話を受けて、書き手が次に送る発言を書き出しから書く)";
+
+    /// <summary>The screen of an app with no transcript, as the conversation an empty field continues.</summary>
+    internal static string ScreenConversation(string screen) =>
+        "## 画面に表示されている内容(文字認識の結果なので、誤字や欠けがある)\n" + screen.Trim()
+        + "\n\n→ 入力欄はまだ空。書き手はこの画面を見て、次に送る文を打ち始める。";
 
     internal static string DraftReminder(string typed)
     {

@@ -186,6 +186,30 @@ public sealed partial class ScreenContextSource : IDisposable
         }
     }
 
+    /// <summary>
+    /// Reads the screen for this field now, for a suggestion asked for by hand, and keeps the
+    /// excerpt for the requests after it. Null when nothing usable was recognized.
+    /// </summary>
+    public async Task<string?> ReadNowAsync(FocusedField field, bool usesEndpoint, CancellationToken ct)
+    {
+        if (field.IsSecure) return null;
+        var configuration = VisualContextConfiguration.For(usesEndpoint);
+        long capturedAt = _clock.GetTimestamp();
+        string? excerpt = await ExcerptAsync(field, configuration, ct).ConfigureAwait(false);
+        if (excerpt is null) return null;
+        lock (_gate)
+        {
+            // Kept as the last text seen too, so the tracking loop does not ask again for the same screen.
+            if (_session is { } session && session.Identity == IdentityOf(field) && session.Configuration == configuration)
+            {
+                session.Excerpt = excerpt;
+                session.CapturedAt = capturedAt;
+                session.LastText = excerpt;
+            }
+        }
+        return excerpt;
+    }
+
     /// <summary>True once the first capture for this field finished, whether or not it found text.</summary>
     public bool HasRead(FocusedField field)
     {

@@ -55,4 +55,10 @@ public sealed record SuggestionRequest
 
     /// <summary>Title of the window that holds the field.</summary>
     public string WindowTitle { get; init; } = "";
+
+    /// <summary>
+    /// Asked for by hand with the summon shortcut, so the engine reads what it can afresh and
+    /// answers where it would otherwise wait for more to be typed.
+    /// </summary>
+    public bool Forced { get; init; }
 }

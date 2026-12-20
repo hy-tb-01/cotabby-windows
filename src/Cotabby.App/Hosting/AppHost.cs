@@ -468,7 +468,11 @@ public sealed class AppHost : IAsyncDisposable
 
     private void OnGlobalToggleKey(object? sender, KeyEventArgs args)
     {
-        if (!args.Event.IsKeyDown || args.Event.IsRepeat || !Settings.GlobalToggle.Matches(args.Event)) return;
+        if (!args.Event.IsKeyDown || args.Event.IsRepeat) return;
+        bool toggle = Settings.GlobalToggle.Matches(args.Event);
+        // A summon while Cotabby is off would have nothing to answer it.
+        bool summon = !toggle && Settings.Enabled && Settings.SummonSuggestion.Matches(args.Event);
+        if (!toggle && !summon) return;
         // A shortcut recorder in Cotabby's own window must see the key, so it can be bound again.
         if (KeyRecorder.IsAnyRecording) return;
         args.Suppress = true;
@@ -477,6 +481,11 @@ public sealed class AppHost : IAsyncDisposable
         // while the modifier is still down, breaks that up. It is sent from the hook callback so
         // it lands before the user can let go.
         if ((args.Event.Modifiers & (KeyModifiers.Alt | KeyModifiers.Win)) != 0) KeySender.SendMenuMask();
+        if (summon)
+        {
+            Coordinator.Summon();
+            return;
+        }
         _ui.Post(_ => Update(s =>
         {
             s.Enabled = !s.Enabled;

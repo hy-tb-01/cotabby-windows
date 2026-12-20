@@ -112,6 +112,7 @@ public sealed class AppSettings
     public KeyBinding AcceptWord { get; set; } = KeyBinding.Tab;
     public KeyBinding AcceptAll { get; set; } = KeyBinding.Backtick;
     public KeyBinding GlobalToggle { get; set; } = KeyBinding.Unbound;
+    public KeyBinding SummonSuggestion { get; set; } = KeyBinding.CtrlShiftSpace;
     public bool DoubleTapAcceptsAll { get; set; }
     public List<PerAppShortcutOverride> ShortcutOverrides { get; set; } = [];
 
@@ -388,6 +389,7 @@ public sealed class SettingsStore
         settings.AcceptWord = WithLabel(settings.AcceptWord, defaults.AcceptWord);
         settings.AcceptAll = WithLabel(settings.AcceptAll, defaults.AcceptAll);
         settings.GlobalToggle = WithLabel(settings.GlobalToggle, defaults.GlobalToggle);
+        settings.SummonSuggestion = WithLabel(settings.SummonSuggestion, defaults.SummonSuggestion);
 
         static KeyBinding WithLabel(KeyBinding binding, KeyBinding fallback) =>
             binding.Label is not null ? binding : fallback;

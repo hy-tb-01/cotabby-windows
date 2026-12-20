@@ -18,6 +18,16 @@ public sealed partial class SuggestionCoordinator
     // nothing to tell a request in flight from no request at all, so the chip says which.
     private string? _chipRequestId;
 
+    /// <summary>
+    /// Asks for a suggestion at the caret now, as the summon shortcut does: whatever shows is
+    /// dropped and the engine reads the conversation or the screen afresh.
+    /// </summary>
+    public void Summon() => Post(() =>
+    {
+        CancelSession("a suggestion was summoned", remember: false);
+        SchedulePrediction(typed: null, forced: true);
+    });
+
     private void ShowWorkingChip(string requestId, FocusedField field)
     {
         if (_session is not null) return;
@@ -53,7 +63,7 @@ public sealed partial class SuggestionCoordinator
     /// <param name="streamed">True for a partial that later partials and the final answer may grow.</param>
     private void Present(
         string requestId, FinalCompletion completion, FocusedField field, int latencyMs, long sequence,
-        CancellationToken ct, TypoCorrection? correction = null, bool streamed = false)
+        CancellationToken ct, TypoCorrection? correction = null, bool streamed = false, bool forced = false)
     {
         // The final answer of a streamed request takes over the suggestion its partials built.
         if (!streamed && IsStreaming(requestId))
@@ -77,7 +87,8 @@ public sealed partial class SuggestionCoordinator
         };
         string text = session.VisibleText;
         var preceding = field.PrecedingText;
-        if (IsDismissed(field, text))
+        // A summon asks for a suggestion even where the user dismissed one before.
+        if (!forced && IsDismissed(field, text))
         {
             _logger.LogInformation("Request {ReqId} dropped because the user dismissed it here.", requestId);
             return;

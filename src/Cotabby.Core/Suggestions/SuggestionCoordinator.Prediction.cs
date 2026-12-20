@@ -18,14 +18,19 @@ public sealed partial class SuggestionCoordinator
 
     /// <param name="requiresTextChange">Wait until the text differs from the baseline, as after a correction.</param>
     /// <param name="settle">Extra wait before the request reads the field, reset by every new schedule.</param>
-    private void SchedulePrediction(char? typed, bool requiresTextChange = false, TimeSpan? settle = null)
+    /// <param name="forced">Asked for by hand: the checks that wait for more typing are skipped.</param>
+    private void SchedulePrediction(
+        char? typed, bool requiresTextChange = false, TimeSpan? settle = null, bool forced = false)
     {
         CancelPrewarm();
         _prediction = null;
         var work = new PredictionWork(
             NewRequestId("req_"), _settings,
             new PublishWait(_publishBaseline, _expectedDelta, typed, requiresTextChange, _publishAwaitsChange),
-            _keySequence, _clock.GetTimestamp());
+            _keySequence, _clock.GetTimestamp())
+        {
+            Forced = forced,
+        };
         // The debounce runs alongside the wait for the host to show the key, not after it.
         LogFailure(_work.Submit(ct => PredictAsync(work, ct), settle ?? TimeSpan.Zero), "Request " + work.RequestId);
     }
@@ -34,7 +39,11 @@ public sealed partial class SuggestionCoordinator
     /// <param name="Sequence">The key count at that moment.</param>
     /// <param name="SubmittedAt">When it was scheduled, as a timestamp of the coordinator's clock.</param>
     private sealed record PredictionWork(
-        string RequestId, SuggestionSettings Settings, PublishWait Wait, long Sequence, long SubmittedAt);
+        string RequestId, SuggestionSettings Settings, PublishWait Wait, long Sequence, long SubmittedAt)
+    {
+        /// <summary>Asked for with the summon shortcut.</summary>
+        public bool Forced { get; init; }
+    }
 
     private async Task PredictAsync(PredictionWork work, CancellationToken ct)
     {
@@ -46,7 +55,7 @@ public sealed partial class SuggestionCoordinator
         try
         {
             if (await ReadyFieldAsync(work, ct).ConfigureAwait(false) is not { } field) return;
-            if (!SuggestionAvailability.HasTextToContinue(field))
+            if (work.Forced || !SuggestionAvailability.HasTextToContinue(field))
             {
                 chipField = field;
                 Post(() => ShowWorkingChip(requestId, field));
@@ -54,7 +63,7 @@ public sealed partial class SuggestionCoordinator
 
             var stopwatch = Stopwatch.StartNew();
             string text;
-            if (await TakePrefetchedAsync(field, ct).ConfigureAwait(false) is { } prefetched)
+            if (!work.Forced && await TakePrefetchedAsync(field, ct).ConfigureAwait(false) is { } prefetched)
             {
                 text = prefetched;
                 _logger.LogDebug("Request {ReqId} answered by the prefetched continuation.", requestId);
@@ -64,7 +73,7 @@ public sealed partial class SuggestionCoordinator
                 // An endpoint is billed per request, so it gets no lookahead.
                 if (settings.PredictAheadWhileTyping && !settings.UsesEndpoint) prediction = StartTypingPrediction(field, sequence, ct);
                 if (settings.StreamWhileGenerating) stream = new PartialStream(requestId, field, settings, sequence, stopwatch, ct);
-                text = await GenerateForAsync(requestId, settings, field, prediction, stream, ct).ConfigureAwait(false);
+                text = await GenerateForAsync(requestId, settings, field, prediction, stream, work.Forced, ct).ConfigureAwait(false);
                 // A cancelled request says nothing about how fast the engine is.
                 if (!ct.IsCancellationRequested) UpdateDebounce(settings, (int)stopwatch.ElapsedMilliseconds);
             }
@@ -169,12 +178,15 @@ public sealed partial class SuggestionCoordinator
             return null;
         }
         bool emptyField = !SuggestionAvailability.HasTextToContinue(field);
-        if (emptyField && !SuggestionAvailability.SuggestsInEmptyField(settings))
+        // Only an endpoint is told how to start a message, so a summon in an empty field needs one too.
+        if (emptyField && !(work.Forced ? settings.UsesEndpoint : SuggestionAvailability.SuggestsInEmptyField(settings)))
         {
             _logger.LogDebug("Request {ReqId} skipped: nothing to continue.", requestId);
             return null;
         }
-        if (emptyField)
+        // A summoned suggestion is wanted here and now, so the checks that wait for a better
+        // place to suggest, or answer from memory, are skipped as for an empty field.
+        if (emptyField || work.Forced)
         {
             // An empty field gets the start of the next message, so there is no word to finish, no
             // typo to fix and no remembered suggestion for this text: the conversation moves on.
@@ -183,7 +195,9 @@ public sealed partial class SuggestionCoordinator
                 _logger.LogDebug("Request {ReqId} skipped: the engine is not ready.", requestId);
                 return null;
             }
-            _logger.LogDebug("Request {ReqId} reads {Process}: the field is empty.", requestId, field.ProcessName);
+            _logger.LogDebug(
+                "Request {ReqId} reads {Process}: {Why}.", requestId, field.ProcessName,
+                work.Forced ? "the suggestion was summoned" : "the field is empty");
             return field;
         }
 
@@ -241,10 +255,14 @@ public sealed partial class SuggestionCoordinator
     }
 
     /// <summary>Generates for the field, handing each partial to the lookahead and the stream when there are any.</summary>
-    private Task<string> GenerateForAsync(
+    private async Task<string> GenerateForAsync(
         string requestId, SuggestionSettings settings, FocusedField field, TypingPrediction? predicting,
-        PartialStream? streaming, CancellationToken ct)
+        PartialStream? streaming, bool forced, CancellationToken ct)
     {
+        // A summon reads the screen as it is now instead of the last capture, which may be seconds old.
+        string? screen = forced && settings.ScreenContext && _screen is { } source
+            ? await source.ReadNowAsync(field, settings.UsesEndpoint, ct).ConfigureAwait(false)
+            : null;
         Action<string>? onPartial = predicting is null && streaming is null ? null : partial =>
         {
             if (predicting is not null && !predicting.Receive(partial, final: false))
@@ -253,12 +271,12 @@ public sealed partial class SuggestionCoordinator
             }
             if (streaming is not null) QueuePartial(streaming, partial);
         };
-        var request = BuildRequest(field, requestId, settings);
+        var request = BuildRequest(field, requestId, settings, screen) with { Forced = forced };
         _logger.LogDebug(
             "Request {ReqId} context: screen={Screen} clipboard={Clipboard} history={History} surface={Surface}",
             requestId, request.ScreenContext.Length, request.ClipboardContext.Length,
             request.HistoryExamples.Count, request.SurfaceLines.Count);
-        return GenerateAsync(request, ct, onPartial);
+        return await GenerateAsync(request, ct, onPartial).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -312,7 +330,7 @@ public sealed partial class SuggestionCoordinator
 
         Post(() =>
         {
-            Present(requestId, visible, live, latencyMs, shownAt, ct);
+            Present(requestId, visible, live, latencyMs, shownAt, ct, forced: work.Forced);
             // A key kept after the field was read changed the text this answer was checked against.
             if (_keySequence != shownAt && _session is null && !ct.IsCancellationRequested) SchedulePrediction(typed: null);
         });
@@ -409,11 +427,13 @@ public sealed partial class SuggestionCoordinator
 
     private static string NewRequestId(string prefix) => prefix + Guid.NewGuid().ToString("N")[..8];
 
-    private SuggestionRequest BuildRequest(FocusedField field, string requestId, SuggestionSettings settings) =>
+    /// <param name="screen">A screen excerpt read just now, in place of the tracked one.</param>
+    private SuggestionRequest BuildRequest(
+        FocusedField field, string requestId, SuggestionSettings settings, string? screen = null) =>
         SuggestionRequestFactory.Build(
             field, requestId, settings, settings.ClipboardContext ? _clipboard?.For(field) : null,
             History?.HistoryExamples(field, settings.UsesEndpoint),
-            settings.ScreenContext ? _screen?.For(field) : null);
+            settings.ScreenContext ? screen ?? _screen?.For(field) : null);
 
     /// <summary>Paces the next request by how long the engine just took.</summary>
     private void UpdateDebounce(SuggestionSettings settings, int? lastLatencyMs) =>

@@ -28,6 +28,9 @@ internal sealed class GlobalShortcut
     public static GlobalShortcut Toggle { get; } =
         new(ShortcutAction.Toggle, KeyBinding.Unbound, s => s.GlobalToggle, (s, key) => s.GlobalToggle = key);
 
+    public static GlobalShortcut Summon { get; } =
+        new(ShortcutAction.Summon, KeyBinding.CtrlShiftSpace, s => s.SummonSuggestion, (s, key) => s.SummonSuggestion = key);
+
     private readonly Func<AppSettings, KeyBinding> _get;
 
     private GlobalShortcut(
@@ -76,7 +79,7 @@ internal sealed class GlobalShortcut
 
     private static ShortcutBindings Bindings(AppSettings settings) => new(
         AcceptWord.Binding(settings), AcceptAll.Binding(settings), Toggle.Binding(settings),
-        settings.ShortcutOverrides);
+        settings.ShortcutOverrides, Summon.Binding(settings));
 }
 
 /// <summary>A key recorder for a global shortcut with its Reset and Clear buttons.</summary>

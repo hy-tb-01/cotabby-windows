@@ -23,7 +23,11 @@ internal static class ShortcutsPane
                 .Tagged("double-tap twice tab tab press twice accept all ダブルタップ 2回 全部 確定"),
             r.Shortcut(GlobalShortcut.Toggle,
                 "タスクトレイを開かずに、どこからでもCotabbyのオン/オフを切り替えます。")
-                .Tagged("global on off hotkey pause enable disable keybind binding グローバル オン オフ 一時停止 有効 無効")),
+                .Tagged("global on off hotkey pause enable disable keybind binding グローバル オン オフ 一時停止 有効 無効"),
+            r.Shortcut(GlobalShortcut.Summon,
+                "いまのカーソル位置で候補をすぐ出します。Claude Code・Codex・Antigravityは会話記録を、"
+                + "それ以外のアプリは画面の文字を読み直して予測します。入力欄が空でも使えます。")
+                .Tagged("summon trigger force suggest now hotkey 呼び出す 強制 予測 候補 今すぐ")),
         new SettingsCard("アプリ別ショートカット",
             Rows.Note("特定のアプリに専用の確定キーを割り当てたり、そのアプリでは確定操作を無効にしたり、"
                 + "全体のショートカットをそのまま使ったりできます。"),

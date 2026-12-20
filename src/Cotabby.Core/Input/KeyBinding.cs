@@ -12,6 +12,7 @@ public readonly record struct KeyBinding(int VirtualKey, KeyModifiers Modifiers,
     public static KeyBinding Unbound { get; } = new(0, KeyModifiers.None, "");
     public static KeyBinding Tab { get; } = new(VkTab, KeyModifiers.None, "Tab");
     public static KeyBinding Backtick { get; } = new(VkBacktick, KeyModifiers.None, "`");
+    public static KeyBinding CtrlShiftSpace { get; } = new(0x20, KeyModifiers.Control | KeyModifiers.Shift, "Ctrl+Shift+Space");
 
     public bool IsBound => VirtualKey != 0;
 

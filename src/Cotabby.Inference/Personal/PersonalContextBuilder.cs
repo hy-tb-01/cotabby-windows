@@ -102,7 +102,9 @@ public sealed partial class PersonalContextBuilder
         // An empty field is asked for the next message once the conversation has moved on, so it
         // waits briefly for the fresh transcript instead of answering the last one again.
         bool emptyField = string.IsNullOrWhiteSpace(request.Prefix);
-        var conversation = Conversation(app, request.WindowTitle, corpus?.WorkNames ?? [], waitForFresh: emptyField);
+        // A summon wants the conversation as it is now, typed text or not.
+        var conversation = Conversation(
+            app, request.WindowTitle, corpus?.WorkNames ?? [], waitForFresh: emptyField || request.Forced);
         // With nothing typed, the conversation is all there is to go on.
         if (emptyField && conversation is not { Turns.Count: > 0 }) return null;
         if (corpus is null && conversation is null) return null;
