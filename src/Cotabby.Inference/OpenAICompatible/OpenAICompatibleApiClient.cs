@@ -199,6 +199,13 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         "- 最大80文字、改行なし。前置き・説明・引用符・かぎ括弧での囲みは付けない。単語の間に空白を入れない\n" +
         "- 出力は予測テキストのみ\n";
 
+    /// <summary>The system prompt and the user message of a chat request, for a client that sends them itself.</summary>
+    internal static (string System, string User) ChatTextFor(string prompt, string? personalContext) =>
+        string.IsNullOrWhiteSpace(personalContext)
+            ? (ChatInstructionFor(prompt).TrimEnd(), prompt)
+            : (PersonalChatInstruction.TrimEnd(),
+                personalContext + "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt);
+
     private static List<ChatMessage> ChatMessagesFor(string prompt, string? personalContext) =>
         string.IsNullOrWhiteSpace(personalContext)
             ? [new ChatMessage("user", ChatInstructionFor(prompt) + prompt)]

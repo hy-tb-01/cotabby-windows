@@ -29,7 +29,8 @@ internal static partial class ClaudeCodeTranscripts
             {
                 continue;
             }
-            if (t is null) continue;
+            // Work sessions never reach the voice samples, which go to every request.
+            if (t is null || t.Work) continue;
             taken++;
             yield return t;
         }
@@ -78,13 +79,14 @@ internal static partial class ClaudeCodeTranscripts
 
     /// <summary>
     /// What the person typed, and the text of each assistant reply. Null for a session run by a
-    /// script or the SDK, and for one whose folder is work.
+    /// script or the SDK. One whose folder is work is marked so.
     /// </summary>
-    public static Transcript? Read(string file, IReadOnlyList<string> work)
+    public static Transcript? Read(string file, IReadOnlyList<string> workNames)
     {
         var turns = new List<Turn>();
         string title = "";
         bool owner = false;
+        bool work = false;
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         while (reader.ReadLine() is { } line)
@@ -110,7 +112,7 @@ internal static partial class ClaudeCodeTranscripts
                 }
                 if (type is not ("user" or "assistant")) continue;
                 if (Bool(root, "isSidechain") || Bool(root, "isMeta")) continue;
-                if (Str(root, "cwd") is { Length: > 0 } cwd && IsWork(cwd, work)) return null;
+                if (!work && Str(root, "cwd") is { Length: > 0 } cwd && IsWork(cwd, workNames)) work = true;
 
                 if (type == "user")
                 {
@@ -136,7 +138,7 @@ internal static partial class ClaudeCodeTranscripts
                 }
             }
         }
-        return owner && turns.Count > 0 ? new Transcript(turns, title, WriteTime(file)) : null;
+        return owner && turns.Count > 0 ? new Transcript(turns, title, WriteTime(file), work) : null;
     }
 
     private static string UserText(JsonElement root)

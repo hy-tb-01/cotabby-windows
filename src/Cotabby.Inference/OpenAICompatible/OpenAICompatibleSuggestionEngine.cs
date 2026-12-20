@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Cotabby.Core.Suggestions;
 using Cotabby.Core.Support;
+using Cotabby.Inference.ClaudeCli;
 using Cotabby.Inference.Personal;
 using Microsoft.Extensions.Logging;
 
@@ -33,14 +34,22 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     // for a request, or returns null when there is none.
     private readonly Func<SuggestionRequest, string?>? _personalContext;
 
+    // Tells a work session, which goes to the work model and never to the endpoint.
+    private readonly Func<SuggestionRequest, bool>? _isWork;
+    private readonly ClaudeCliClient? _workModel;
+
     public OpenAICompatibleSuggestionEngine(
         OpenAICompatibleApiClient client,
         IOpenAICompatibleCredentialStore credentials,
         OpenAICompatibleEndpointSettings settings,
         ILogger<OpenAICompatibleSuggestionEngine> logger,
-        Func<SuggestionRequest, string?>? personalContext = null)
+        Func<SuggestionRequest, string?>? personalContext = null,
+        Func<SuggestionRequest, bool>? isWork = null,
+        ClaudeCliClient? workModel = null)
     {
         _personalContext = personalContext;
+        _isWork = isWork;
+        _workModel = workModel;
         _client = client;
         _credentials = credentials;
         _logger = logger;
@@ -61,10 +70,28 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         var configuration = endpoint.Configuration
             ?? throw new OpenAICompatibleEndpointException(endpoint.Error!.Value);
 
-        request = WithoutAgentScreen(request);
         var prompt = CompletionPipeline.EndpointPrompt(request);
         bool emptyField = request.Prefix.Trim().Length == 0;
         if (prompt.Length == 0 && !emptyField) return string.Empty;
+
+        // A work session goes to Claude on the person's subscription, never to the endpoint. With
+        // no Claude Code to send it to, it is not sent at all.
+        bool work = false;
+        try
+        {
+            work = _isWork?.Invoke(request) == true;
+        }
+        catch (Exception ex)
+        {
+            // Not knowing is treated as work.
+            work = true;
+            _logger.LogWarning(ex, "Req {ReqId}: whether the session is work could not be told.", request.RequestId);
+        }
+        if (work && _workModel is not { IsAvailable: true })
+        {
+            _logger.LogInformation("Req {ReqId}: work session, and Claude Code is not installed; nothing sent.", request.RequestId);
+            return string.Empty;
+        }
 
         string? personal = null;
         try
@@ -113,14 +140,23 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         string raw;
         try
         {
-            raw = await _client.GenerateAsync(
-                configuration,
-                _credentials.ReadApiKey(),
-                personal is null ? prompt : prompt + (emptyField ? EmptyFieldNote : DraftReminder(request.Prefix)),
-                new OpenAICompatibleGenerationOptions(request.MaxTokens, Temperature, TopP),
-                ct,
-                partialHandler,
-                personal).ConfigureAwait(false);
+            string sent = personal is null ? prompt : prompt + (emptyField ? EmptyFieldNote : DraftReminder(request.Prefix));
+            if (work)
+            {
+                var (system, user) = OpenAICompatibleApiClient.ChatTextFor(sent, personal);
+                raw = await _workModel!.GenerateAsync(system, user, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                raw = await _client.GenerateAsync(
+                    configuration,
+                    _credentials.ReadApiKey(),
+                    sent,
+                    new OpenAICompatibleGenerationOptions(request.MaxTokens, Temperature, TopP),
+                    ct,
+                    partialHandler,
+                    personal).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -128,7 +164,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Req {ReqId}: endpoint generation failed.", request.RequestId);
+            _logger.LogWarning(ex, "Req {ReqId}: {Destination} generation failed.", request.RequestId, work ? "Claude Code" : "endpoint");
             throw;
         }
 
@@ -141,8 +177,9 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             : Outcome(raw, normalized, finished, personal is not null ? request.Prefix : null);
         if (emptyField) outcome += " (empty field)";
         _logger.LogInformation(
-            "Req {ReqId}: endpoint model {Model} answered in {Ms} ms, outcome={Outcome}.",
-            request.RequestId, configuration.ModelName,
+            "Req {ReqId}: {Destination} answered in {Ms} ms, outcome={Outcome}.",
+            request.RequestId,
+            work ? $"Claude Code model {ClaudeCliClient.Model} (work session)" : $"endpoint model {configuration.ModelName}",
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, outcome);
         _logger.LogDebug("Req {ReqId}: raw=\"{Raw}\".", request.RequestId, LogText.Escape(raw));
         _logger.LogDebug(
@@ -177,16 +214,6 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     /// </summary>
     internal const string EmptyFieldNote =
         "\n\n## 入力欄は空(書き手はまだ何も打っていない。直近の会話を受けて、書き手が次に送る発言を書き出しから書く)";
-
-    /// <summary>
-    /// Drops the screen text of the three agent apps before anything leaves the PC. Their
-    /// transcripts already carry the conversation, and one left out as work must not reach the
-    /// endpoint through its screen instead, including before its transcript has been read.
-    /// </summary>
-    internal static SuggestionRequest WithoutAgentScreen(SuggestionRequest request) =>
-        request.ScreenContext.Length > 0 && PersonalContextBuilder.AppOf(request.ProcessName) is not null
-            ? request with { ScreenContext = "" }
-            : request;
 
     /// <summary>The screen of an app with no transcript, as the conversation an empty field continues.</summary>
     internal static string ScreenConversation(string screen) =>

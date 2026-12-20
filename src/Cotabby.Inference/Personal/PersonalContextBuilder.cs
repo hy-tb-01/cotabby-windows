@@ -10,7 +10,8 @@ namespace Cotabby.Inference.Personal;
 internal sealed record Turn(bool FromAssistant, string Text);
 
 /// <summary>A conversation the writer held with an agent, oldest turn first.</summary>
-internal sealed record Transcript(IReadOnlyList<Turn> Turns, string Title, DateTime At);
+/// <param name="Work">The session's folder is listed as work, so it goes only to the work model.</param>
+internal sealed record Transcript(IReadOnlyList<Turn> Turns, string Title, DateTime At, bool Work = false);
 
 /// <summary>
 /// Where each agent keeps its conversations on this PC, and the scope config: a JSON file whose
@@ -103,8 +104,7 @@ public sealed partial class PersonalContextBuilder
         // waits briefly for the fresh transcript instead of answering the last one again.
         bool emptyField = string.IsNullOrWhiteSpace(request.Prefix);
         // A summon wants the conversation as it is now, typed text or not.
-        var conversation = Conversation(
-            app, request.WindowTitle, corpus?.WorkNames ?? [], waitForFresh: emptyField || request.Forced);
+        var conversation = Conversation(app, request.WindowTitle, waitForFresh: emptyField || request.Forced);
         // With nothing typed, the conversation is all there is to go on.
         if (emptyField && conversation is not { Turns.Count: > 0 }) return null;
         if (corpus is null && conversation is null) return null;
@@ -204,7 +204,7 @@ public sealed partial class PersonalContextBuilder
 
     private Corpus LoadCorpus()
     {
-        var work = LoadWorkNames(_sources.ScopeConfig);
+        var work = WorkNames();
         var since = DateTime.UtcNow - CorpusWindow;
         var transcripts = new List<Transcript>();
         foreach (var (source, read) in new (string, Func<IEnumerable<Transcript>>)[]
@@ -274,8 +274,25 @@ public sealed partial class PersonalContextBuilder
 
     // ---- The conversation being answered -----------------------------------------------------------
 
-    private Transcript? Conversation(AgentApp app, string windowTitle, IReadOnlyList<string> work, bool waitForFresh = false)
+    /// <summary>
+    /// True when the window's conversation is work, or cannot be told yet, so the request goes to
+    /// the work model and never to the usual endpoint. False for an app with no transcripts.
+    /// </summary>
+    public bool IsWorkWindow(SuggestionRequest request)
     {
+        if (AppOf(request.ProcessName) is not { } app) return false;
+        return Conversation(app, request.WindowTitle, waitForFresh: true) is not { Work: false };
+    }
+
+    // The work folders, read once. Read apart from the corpus, so a conversation opened before the
+    // corpus has loaded is still told apart.
+    private IReadOnlyList<string>? _workNames;
+
+    private IReadOnlyList<string> WorkNames() => _workNames ??= LoadWorkNames(_sources.ScopeConfig);
+
+    private Transcript? Conversation(AgentApp app, string windowTitle, bool waitForFresh = false)
+    {
+        var work = WorkNames();
         string key = app + "|" + windowTitle;
         Task? loading;
         lock (_gate)
@@ -311,7 +328,8 @@ public sealed partial class PersonalContextBuilder
                             {
                                 _logger.LogInformation(
                                     "Personal context: window \"{Window}\" reads {Conversation}.", windowTitle,
-                                    found is null ? "no conversation" : $"\"{found.Title}\" ({found.Turns.Count} turns)");
+                                    found is null ? "no conversation"
+                                    : $"\"{found.Title}\" ({found.Turns.Count} turns{(found.Work ? ", work" : "")})");
                             }
                             _conversation = (key, DateTime.UtcNow, found);
                         }

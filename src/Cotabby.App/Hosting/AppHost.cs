@@ -14,6 +14,7 @@ using Cotabby.Core.Models;
 using Cotabby.Core.Spelling;
 using Cotabby.Core.Suggestions;
 using Cotabby.Inference;
+using Cotabby.Inference.ClaudeCli;
 using Cotabby.Inference.OpenAICompatible;
 using Cotabby.Inference.Personal;
 using Cotabby.Win32.Clipboard;
@@ -181,7 +182,9 @@ public sealed class AppHost : IAsyncDisposable
         _endpoint = new OpenAICompatibleSuggestionEngine(
             EndpointClient, EndpointCredentials, Settings.EndpointSettings,
             loggers.CreateLogger<OpenAICompatibleSuggestionEngine>(),
-            request => Settings.PersonalContext ? personal.Build(request) : null);
+            request => Settings.PersonalContext ? personal.Build(request) : null,
+            personal.IsWorkWindow,
+            new ClaudeCliClient());
         var llama = new LlamaSuggestionEngine(Runtime, loggers.CreateLogger<LlamaSuggestionEngine>());
         _router = new SuggestionEngineRouter(llama, _endpoint)
         {

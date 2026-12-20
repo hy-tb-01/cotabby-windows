@@ -21,9 +21,10 @@ internal static class AntigravityTranscripts
         if (!File.Exists(db)) return [];
         using var c = Open(db);
         var result = new List<Transcript>();
-        foreach (var (id, title, at) in Conversations(c, since, work, limit))
+        foreach (var (id, title, at, isWork) in Conversations(c, since, work, limit))
         {
-            if (Read(c, id, title, at) is { } t) result.Add(t);
+            // Work conversations never reach the voice samples, which go to every request.
+            if (!isWork && Read(c, id, title, at) is { } t) result.Add(t);
         }
         return result;
     }
@@ -33,9 +34,9 @@ internal static class AntigravityTranscripts
     {
         if (!File.Exists(db)) return null;
         using var c = Open(db);
-        foreach (var (id, title, at) in Conversations(c, DateTime.UtcNow - TimeSpan.FromDays(30), work, 5))
+        foreach (var (id, title, at, isWork) in Conversations(c, DateTime.UtcNow - TimeSpan.FromDays(30), work, 5))
         {
-            if (Read(c, id, title, at) is { } t) return t;
+            if (Read(c, id, title, at) is { } t) return t with { Work = isWork };
         }
         return null;
     }
@@ -52,10 +53,10 @@ internal static class AntigravityTranscripts
         return c;
     }
 
-    private static List<(string Id, string Title, DateTime At)> Conversations(
+    private static List<(string Id, string Title, DateTime At, bool Work)> Conversations(
         SqliteConnection c, DateTime since, IReadOnlyList<string> work, int limit)
     {
-        var found = new List<(string, string, DateTime)>();
+        var found = new List<(string, string, DateTime, bool)>();
         using var cmd = c.CreateCommand();
         cmd.CommandText =
             "select conversation_id, coalesce(title,''), coalesce(workspace_uris,''), last_modified_time " +
@@ -67,8 +68,7 @@ internal static class AntigravityTranscripts
         {
             var at = ParseTime(r.IsDBNull(3) ? "" : r.GetString(3));
             if (at < since) break;
-            if (IsWork(r.GetString(2), work)) continue;
-            found.Add((r.GetString(0), r.GetString(1), at));
+            found.Add((r.GetString(0), r.GetString(1), at, IsWork(r.GetString(2), work)));
         }
         return found;
     }

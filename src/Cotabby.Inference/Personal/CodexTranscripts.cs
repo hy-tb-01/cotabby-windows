@@ -31,7 +31,8 @@ internal static class CodexTranscripts
             {
                 continue;
             }
-            if (t is null) continue;
+            // Work sessions never reach the voice samples, which go to every request.
+            if (t is null || t.Work) continue;
             taken++;
             yield return t;
         }
@@ -115,7 +116,7 @@ internal static class CodexTranscripts
 
     /// <summary>
     /// The person's requests and the agent's messages of a Codex app session. Null for any other
-    /// kind of session, and for one whose folder is work.
+    /// kind of session. One whose folder is work is marked so.
     /// </summary>
     public static Transcript? Read(string file, IReadOnlyDictionary<string, string> titles, IReadOnlyList<string> work)
     {
@@ -123,6 +124,7 @@ internal static class CodexTranscripts
         using var reader = new StreamReader(stream, Encoding.UTF8);
         if (reader.ReadLine() is not { } first) return null;
         string id;
+        bool isWork;
         using (var meta = JsonDocument.Parse(first))
         {
             var root = meta.RootElement;
@@ -133,7 +135,7 @@ internal static class CodexTranscripts
             {
                 return null;
             }
-            if (IsWork(Str(p, "cwd"), work)) return null;
+            isWork = IsWork(Str(p, "cwd"), work);
             id = Str(p, "id");
         }
 
@@ -180,7 +182,7 @@ internal static class CodexTranscripts
             }
         }
         if (!turns.Any(t => !t.FromAssistant)) return null;
-        return new Transcript(turns, titles.TryGetValue(id, out var title) ? title : "", WriteTime(file));
+        return new Transcript(turns, titles.TryGetValue(id, out var title) ? title : "", WriteTime(file), isWork);
     }
 
     private static string ContentText(JsonElement item)

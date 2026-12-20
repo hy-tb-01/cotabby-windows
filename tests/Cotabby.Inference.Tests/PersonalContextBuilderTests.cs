@@ -81,13 +81,32 @@ public sealed class PersonalContextBuilderTests : IDisposable
     }
 
     [Fact]
-    public void ClaudeCode_LeavesOutWorkFoldersAndScriptedSessions()
+    public void ClaudeCode_MarksWorkFoldersAndLeavesOutScriptedSessions()
     {
         var work = ClaudeTranscript("w", User("仕事の件", cwd: @"E:\ClaudeCode\office_tasks"));
         var scripted = ClaudeTranscript("s", User("毎朝の集計", entry: "sdk-ts"));
 
-        Assert.Null(ClaudeCodeTranscripts.Read(work, ["office_tasks"]));
+        Assert.True(ClaudeCodeTranscripts.Read(work, ["office_tasks"])?.Work);
+        Assert.False(ClaudeCodeTranscripts.Read(work, [])?.Work);
         Assert.Null(ClaudeCodeTranscripts.Read(scripted, []));
+        // Work sessions never become voice samples, which go to every request.
+        Assert.Empty(ClaudeCodeTranscripts.Recent(Path.Combine(_root, "claude"), DateTime.MinValue, ["office_tasks"], 10));
+    }
+
+    [Fact]
+    public async Task IsWorkWindow_SendsWorkAndUnknownSessionsToTheWorkModel()
+    {
+        File.WriteAllText(Sources.ScopeConfig, """{"work":["office_tasks"]}""");
+        ClaudeTranscript("w", Title("見積の確認"), User("仕事の件", cwd: @"E:\ClaudeCode\office_tasks"), Assistant("確認しました。"));
+        ClaudeTranscript("p", Title("補完の調整"), User("入れて試して"), Assistant("入れました。"));
+        var builder = new PersonalContextBuilder(Sources, NullLogger.Instance);
+
+        await Eventually(builder, Request("claude", "補完の調整 - Claude"), "入れました");
+        Assert.False(builder.IsWorkWindow(Request("claude", "補完の調整 - Claude")));
+        Assert.True(builder.IsWorkWindow(Request("claude", "見積の確認 - Claude")));
+        // A session with no transcript yet cannot be told apart, so it is taken as work.
+        Assert.True(builder.IsWorkWindow(Request("claude", "まだ記録のない会話 - Claude")));
+        Assert.False(builder.IsWorkWindow(Request("slack", "見積の確認")));
     }
 
     // ---- Codex ------------------------------------------------------------------------------------
@@ -133,7 +152,7 @@ public sealed class PersonalContextBuilderTests : IDisposable
     }
 
     [Fact]
-    public void Codex_LeavesOutExecRunsSubagentsAndWork()
+    public void Codex_LeavesOutExecRunsAndSubagentsAndMarksWork()
     {
         var exec = CodexRollout("e", "codex_exec", "exec", @"E:\x", ("UserMessage", "集計して"));
         var sub = CodexRollout("b", "Codex Desktop", new { subagent = new { other = 1 } }, @"E:\x", ("UserMessage", "調べて"));
@@ -142,7 +161,7 @@ public sealed class PersonalContextBuilderTests : IDisposable
 
         Assert.Null(CodexTranscripts.Read(exec, titles, []));
         Assert.Null(CodexTranscripts.Read(sub, titles, []));
-        Assert.Null(CodexTranscripts.Read(work, titles, ["staff_notes"]));
+        Assert.True(CodexTranscripts.Read(work, titles, ["staff_notes"])?.Work);
     }
 
     // ---- Antigravity ------------------------------------------------------------------------------
@@ -231,15 +250,6 @@ public sealed class PersonalContextBuilderTests : IDisposable
     [Fact]
     public void Quoted_TakesTheMarksOffHeadings() =>
         Assert.Equal("■ 結果\n本文 ## そのまま", PersonalContextBuilder.Quoted("## 結果\n本文 ## そのまま"));
-
-    [Theory]
-    [InlineData("claude", "")]
-    [InlineData("Codex", "")]
-    [InlineData("antigravity", "")]
-    [InlineData("slack", "画面の文字")]
-    public void The_agent_apps_send_no_screen_text(string process, string expected) =>
-        Assert.Equal(expected, Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.WithoutAgentScreen(
-            Request(process, "社内 — Claude") with { ScreenContext = "画面の文字" }).ScreenContext);
 
     private static SuggestionRequest Request(string process, string title, string prefix = "了解") => new()
     {
