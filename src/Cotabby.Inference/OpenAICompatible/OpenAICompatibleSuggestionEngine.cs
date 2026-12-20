@@ -36,7 +36,10 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
 
     // Tells a work session, which goes to the work model and never to the endpoint.
     private readonly Func<SuggestionRequest, bool>? _isWork;
-    private readonly ClaudeCliClient? _workModel;
+    private readonly IWorkModel? _workModel;
+
+    // What the work model's billed requests have cost since the app started, in US dollars.
+    private decimal _workSpentUsd;
 
     public OpenAICompatibleSuggestionEngine(
         OpenAICompatibleApiClient client,
@@ -45,7 +48,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         ILogger<OpenAICompatibleSuggestionEngine> logger,
         Func<SuggestionRequest, string?>? personalContext = null,
         Func<SuggestionRequest, bool>? isWork = null,
-        ClaudeCliClient? workModel = null)
+        IWorkModel? workModel = null)
     {
         _personalContext = personalContext;
         _isWork = isWork;
@@ -89,7 +92,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         }
         if (work && _workModel is not { IsAvailable: true })
         {
-            _logger.LogInformation("Req {ReqId}: work session, and Claude Code is not installed; nothing sent.", request.RequestId);
+            _logger.LogInformation("Req {ReqId}: work session, and no Claude model is set up; nothing sent.", request.RequestId);
             return string.Empty;
         }
 
@@ -138,13 +141,16 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
 
         var started = Stopwatch.GetTimestamp();
         string raw;
+        WorkAnswer? workAnswer = null;
+        string destination = work ? _workModel!.Name : $"endpoint model {configuration.ModelName}";
         try
         {
             string sent = personal is null ? prompt : prompt + (emptyField ? EmptyFieldNote : DraftReminder(request.Prefix));
             if (work)
             {
                 var (system, user) = OpenAICompatibleApiClient.ChatTextFor(sent, personal);
-                raw = await _workModel!.GenerateAsync(system, user, ct).ConfigureAwait(false);
+                workAnswer = await _workModel!.GenerateAsync(system, user, request.MaxTokens, ct, partialHandler).ConfigureAwait(false);
+                raw = workAnswer.Text;
             }
             else
             {
@@ -164,7 +170,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Req {ReqId}: {Destination} generation failed.", request.RequestId, work ? "Claude Code" : "endpoint");
+            _logger.LogWarning(ex, "Req {ReqId}: {Destination} generation failed.", request.RequestId, destination);
             throw;
         }
 
@@ -176,11 +182,19 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             ? "RepeatsSent"
             : Outcome(raw, normalized, finished, personal is not null ? request.Prefix : null);
         if (emptyField) outcome += " (empty field)";
+        string cost = "";
+        if (workAnswer is { CostUsd: { } price })
+        {
+            decimal spent;
+            lock (_logger) spent = _workSpentUsd += price;
+            cost = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $" cost=${price:0.000000} (in={workAnswer.InputTokens}, out={workAnswer.OutputTokens}), ${spent:0.0000} since start.");
+        }
         _logger.LogInformation(
-            "Req {ReqId}: {Destination} answered in {Ms} ms, outcome={Outcome}.",
+            "Req {ReqId}: {Destination} answered in {Ms} ms, outcome={Outcome}.{Cost}",
             request.RequestId,
-            work ? $"Claude Code model {ClaudeCliClient.Model} (work session)" : $"endpoint model {configuration.ModelName}",
-            (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, outcome);
+            work ? destination + " (work session)" : destination,
+            (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, outcome, cost);
         _logger.LogDebug("Req {ReqId}: raw=\"{Raw}\".", request.RequestId, LogText.Escape(raw));
         _logger.LogDebug(
             "Req {ReqId}: typed tail \"{Typed}\", suggestion \"{Text}\".", request.RequestId,

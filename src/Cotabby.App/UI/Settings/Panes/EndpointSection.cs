@@ -26,6 +26,8 @@ internal sealed class EndpointSection
     private readonly ComboBox _discovered = new ComboBox { MinWidth = 44, ToolTip = "サーバーで見つかったモデル" }.Styled("Combo");
     private readonly PasswordBox _key = new PasswordBox { Width = 240 }.Styled("PasswordInput");
     private readonly TextBlock _keyStatus = Ui.Text("", "Caption");
+    private readonly PasswordBox _claudeKey = new PasswordBox { Width = 240 }.Styled("PasswordInput");
+    private readonly TextBlock _claudeKeyStatus = Ui.Text("", "Caption");
 
     public EndpointSection(Rows rows)
     {
@@ -48,11 +50,12 @@ internal sealed class EndpointSection
         };
         ShowConnection();
         ShowKeyStatus();
+        ShowClaudeKeyStatus();
     }
 
     public SettingsCard[] Cards() =>
     [
-        new SettingsCard("接続", ServerUrl(), ApiKey()),
+        new SettingsCard("接続", ServerUrl(), ApiKey(), ClaudeApiKey()),
         new SettingsCard("エンドポイントのモデル",
             Model(),
             _rows.Segmented("API形式",
@@ -115,6 +118,49 @@ internal sealed class EndpointSection
         return _rows.Stacked("APIキー",
             "任意のベアラートークンです。Windowsアカウント用に暗号化して保存されます。Ollamaでは不要です。", content)
             .Tagged("endpoint token bearer credential authentication password APIキー トークン 認証 資格情報");
+    }
+
+    private SettingsRow ClaudeApiKey()
+    {
+        var store = _context.Host.ClaudeCredentials;
+        var save = Ui.Button("保存", () => StoreClaudeKey(() => store.SaveApiKey(_claudeKey.Password)));
+        var clear = Ui.Button("クリア", () => StoreClaudeKey(store.DeleteApiKey));
+        var content = new StackPanel { Children = { Ui.Across(_claudeKey, save, clear), _claudeKeyStatus } };
+        _claudeKeyStatus.Margin = new Thickness(0, 8, 0, 0);
+        return _rows.Stacked("Claude APIキー(会社のセッション用)",
+            "会社のセッションの予測を Claude Haiku 5.5 に API で直接送ります。Windowsアカウント用に暗号化して保存されます。"
+            + "空のときは Claude Code(サブスク)経由で送ります。", content)
+            .Tagged("claude anthropic haiku api key work 会社 業務 APIキー");
+    }
+
+    private void StoreClaudeKey(Action store)
+    {
+        try
+        {
+            store();
+            _claudeKey.Clear();
+            ShowClaudeKeyStatus();
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            _claudeKeyStatus.Text = "保存済みのキーを更新できませんでした。" + ex.Message;
+        }
+    }
+
+    private void ShowClaudeKeyStatus()
+    {
+        bool stored;
+        try
+        {
+            stored = _context.Host.ClaudeCredentials.ReadApiKey() is not null;
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            stored = false;
+        }
+        _claudeKeyStatus.Text = stored
+            ? "保存済みです。会社のセッションは Claude API に送ります。"
+            : "保存されていません。会社のセッションは Claude Code 経由で送ります。";
     }
 
     private SettingsRow Model()

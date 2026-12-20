@@ -9,7 +9,7 @@ namespace Cotabby.Inference.ClaudeCli;
 /// MCP servers, tools and skills are left off, which brings a request from about thirty seconds
 /// down to about two, and no session is written, so the request never shows up as a conversation.
 /// </summary>
-public sealed class ClaudeCliClient
+public sealed class ClaudeCliClient : IWorkModel
 {
     public const string Model = "claude-haiku-5-5";
 
@@ -34,6 +34,13 @@ public sealed class ClaudeCliClient
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe");
 
     public bool IsAvailable => File.Exists(_executable);
+
+    public string Name => $"Claude Code model {Model}";
+
+    /// <summary>The CLI runs on the subscription, so no request has a price of its own, and it cannot stream.</summary>
+    async Task<WorkAnswer> IWorkModel.GenerateAsync(
+        string systemPrompt, string userMessage, int maxTokens, CancellationToken ct, Action<string>? onPartial) =>
+        new(await GenerateAsync(systemPrompt, userMessage, ct).ConfigureAwait(false));
 
     /// <summary>The arguments of one request, apart from the user message, which goes on standard input.</summary>
     internal static IReadOnlyList<string> Arguments(string systemPrompt) =>

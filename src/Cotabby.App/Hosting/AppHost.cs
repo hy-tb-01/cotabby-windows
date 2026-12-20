@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using Cotabby.App.Emoji;
 using Cotabby.App.Macros;
@@ -87,6 +88,9 @@ public sealed class AppHost : IAsyncDisposable
     public EmojiPickerController EmojiPicker { get; }
     public OpenAICompatibleApiClient EndpointClient { get; }
     public IOpenAICompatibleCredentialStore EndpointCredentials { get; }
+
+    /// <summary>The Claude API key that work sessions use, kept apart from the endpoint's.</summary>
+    public IOpenAICompatibleCredentialStore ClaudeCredentials { get; }
     public TypingHistoryStore TypingHistory { get; }
     public RequestLog RequestLog { get; } = new(System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Cotabby", "request-log.json"));
@@ -166,6 +170,8 @@ public sealed class AppHost : IAsyncDisposable
         Downloader = new ModelDownloader(_http, loggers.CreateLogger<ModelDownloader>());
         EndpointClient = new OpenAICompatibleApiClient();
         EndpointCredentials = new DpapiOpenAICompatibleCredentialStore();
+        ClaudeCredentials = new DpapiOpenAICompatibleCredentialStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Cotabby", "claude-api-credential.bin"));
 
         _spelling = new SymSpellCorrector(logger: loggers.CreateLogger<SymSpellCorrector>());
         _logger = loggers.CreateLogger("Cotabby.App");
@@ -184,7 +190,8 @@ public sealed class AppHost : IAsyncDisposable
             loggers.CreateLogger<OpenAICompatibleSuggestionEngine>(),
             request => Settings.PersonalContext ? personal.Build(request) : null,
             personal.IsWorkWindow,
-            new ClaudeCliClient());
+            // The API once its key is stored; until then Claude Code on the subscription.
+            new FirstAvailableWorkModel(new ClaudeApiWorkModel(ClaudeCredentials), new ClaudeCliClient()));
         var llama = new LlamaSuggestionEngine(Runtime, loggers.CreateLogger<LlamaSuggestionEngine>());
         _router = new SuggestionEngineRouter(llama, _endpoint)
         {
