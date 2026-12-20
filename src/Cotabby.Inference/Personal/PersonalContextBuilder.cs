@@ -502,6 +502,28 @@ public sealed partial class PersonalContextBuilder
     /// True when the suggestion starts with a run of <see cref="CopiedPrefixLength"/> characters
     /// found somewhere in the draft. A shorter suggestion, such as a lone 「。」, is never a copy.
     /// </summary>
+    /// <summary>
+    /// True for a note about the task instead of text to type, as when a model with nothing to add
+    /// writes 「（入力済みの文章が既に言い切っているので、言い足すことはない。）」. Such notes come
+    /// in brackets: one that wraps the whole suggestion, or one that opens it and speaks of the draft.
+    /// Told not to, a model writes the same note without the brackets, so a phrase that only such a
+    /// note uses counts wherever it stands.
+    /// </summary>
+    public static bool IsMetaNote(string suggestion)
+    {
+        string s = suggestion.Trim();
+        if (NoteOnlyPhrases.Any(p => s.Contains(p, StringComparison.Ordinal))) return true;
+        if (s.Length < 2 || s[0] is not ('（' or '(' or '［' or '[')) return false;
+        char close = s[0] switch { '（' => '）', '(' => ')', '［' => '］', _ => ']' };
+        if (s[^1] == close || s.TrimEnd('。', '.')[^1] == close) return true;
+        return MetaWords.Any(w => s.Contains(w, StringComparison.Ordinal));
+    }
+
+    private static readonly string[] NoteOnlyPhrases =
+        ["入力済みの文章", "言い足すことはない", "言い足すことはありません", "言い足すことがない", "続きはありません", "出力しません", "出力することはありません"];
+
+    private static readonly string[] MetaWords = ["入力済み", "入力欄", "入力途中", "書き手", "言い足す", "続きはない", "出力"];
+
     internal static bool CopiesDraft(string suggestion, string typed)
     {
         if (suggestion.Length < CopiedPrefixLength) return false;

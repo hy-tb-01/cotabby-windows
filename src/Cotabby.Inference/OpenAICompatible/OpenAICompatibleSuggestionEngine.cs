@@ -124,6 +124,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         string writerTurns = emptyField ? PersonalContextBuilder.WriterTurns(personal!) : "";
         string Finish(string text) =>
             personal is null ? text
+            : PersonalContextBuilder.IsMetaNote(text) ? ""
             : emptyField ? (PersonalContextBuilder.RepeatsWriter(text, writerTurns) ? "" : text)
             : PersonalContextBuilder.TrimTypedOverlap(text, request.Prefix);
 
@@ -178,7 +179,9 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
 
         var normalized = normalizer.Normalize(raw);
         string finished = Finish(normalized.Text);
-        string outcome = emptyField && finished.Length == 0 && PersonalContextBuilder.RepeatsWriter(normalized.Text, writerTurns)
+        string outcome = personal is not null && finished.Length == 0 && PersonalContextBuilder.IsMetaNote(normalized.Text)
+            ? "MetaNote"
+            : emptyField && finished.Length == 0 && PersonalContextBuilder.RepeatsWriter(normalized.Text, writerTurns)
             ? "RepeatsSent"
             : Outcome(raw, normalized, finished, personal is not null ? request.Prefix : null);
         if (emptyField) outcome += " (empty field)";

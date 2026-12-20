@@ -394,4 +394,17 @@ public sealed class PersonalContextBuilderTests : IDisposable
         const string writer = "ログ見て原因わかったら直して。\nOK、しばらくこのまま使ってみる\n";
         Assert.Equal(expected, PersonalContextBuilder.RepeatsWriter(suggestion, writer));
     }
+
+    [Theory]
+    [InlineData("（入力済みの文章が既に言い切っているので、言い足すことはない。）", true)]
+    [InlineData("（入力済みの文章は「お疲れさま！」「うん、お客様向けは後回しでいいかな。", true)]
+    [InlineData("(no continuation)", true)]
+    [InlineData("入力済みの文章がすでに依頼を言い切っているので、言い足すことはありません。", true)]
+    [InlineData("入力済みの文章が既に言い切っているため、言い足すことはありません。", true)]
+    [InlineData("（補足なし）。", true)]
+    [InlineData("（あとで）確認して。", false)]
+    [InlineData("次のPHP更新のときに一緒に消してね。", false)]
+    [InlineData("書き手の意図どおりに進めて。", false)]
+    public void IsMetaNote_CatchesBracketedNotesAboutTheDraft(string suggestion, bool expected) =>
+        Assert.Equal(expected, PersonalContextBuilder.IsMetaNote(suggestion));
 }
