@@ -516,4 +516,19 @@ public class OpenAICompatibleApiClientTests : IDisposable
         Assert.Equal(["a"], connection.Models.Select(model => model.Id));
         Assert.Equal(new OpenAICompatibleConnectionState.Ready(1), connection.State);
     }
+
+    [Fact]
+    public void TheEndpointProposesAsAMarketer_AndTheWorkModelDoesNot()
+    {
+        const string marker = "マーケター＆コンサルの目線";
+        var personal = OpenAICompatibleApiClient.ChatMessagesFor("了解、", "## いまの会話\n書き手: 直して。");
+        var plain = OpenAICompatibleApiClient.ChatMessagesFor("了解です、", null);
+        var (workSystem, _, _) = OpenAICompatibleApiClient.ChatTextFor("了解、", "## いまの会話\n書き手: 直して。");
+        var (workPlain, _, _) = OpenAICompatibleApiClient.ChatTextFor("了解です、", null);
+
+        Assert.Contains(marker, personal[0].Content);
+        Assert.Contains(marker, plain[0].Content);
+        Assert.DoesNotContain(marker, workSystem);
+        Assert.DoesNotContain(marker, workPlain);
+    }
 }

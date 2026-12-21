@@ -206,6 +206,20 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         "- 最大100文字、改行なし。前置き・説明・引用符・かぎ括弧での囲みは付けない。単語の間に空白を入れない\n" +
         "- 出力は予測テキストのみ\n";
 
+    // The endpoint (DeepSeek) proposes as a marketer and consultant would. The work model keeps the
+    // shared instruction, so this goes into the endpoint's messages only.
+    private const string MarketerConsultantLens =
+        "- 改善提案はマーケター＆コンサルの目線を強めに出す: 誰に・何を・なぜ選ばれるか(ターゲット・訴求・差別化)、" +
+        "効果を測る数字(CVR・クリック率・単価・LTV・費用対効果)、優先順位(インパクト×手間)、検証のしかた(A/Bテスト・KPI・期限)のうち" +
+        "効くものを1つ具体的に入れる。技術や作業の話でも、ユーザー価値・売上・時間短縮にどう効くかで判断して次の一手を出す\n" +
+        "(例: 『LPの修正はOK。公開前後のCVRを比べたいから計測タグも入れて、見出しは訴求違いで2案A/Bしよう。』 例は言い回しの参考で、そのまま写さない)\n";
+
+    private static readonly string EndpointPersonalChatInstruction =
+        PersonalChatInstruction.Replace("- 選択肢や番号付きの提案があれば", MarketerConsultantLens + "- 選択肢や番号付きの提案があれば");
+
+    private static readonly string EndpointJapaneseChatInstruction =
+        JapaneseChatInstruction.Replace("- 文の途中なら", MarketerConsultantLens + "- 文の途中なら");
+
     /// <summary>The system prompt and the user message of a chat request, for a client that sends them itself.</summary>
     /// <summary>The chat text split for a cache: the system prompt, the conversation (null without one), and the field.</summary>
     internal static (string System, string? Context, string Field) ChatTextFor(string prompt, string? personalContext) =>
@@ -215,15 +229,18 @@ public sealed class OpenAICompatibleApiClient : IDisposable
                 personalContext,
                 "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt);
 
-    private static List<ChatMessage> ChatMessagesFor(string prompt, string? personalContext) =>
+    internal static List<ChatMessage> ChatMessagesFor(string prompt, string? personalContext) =>
         string.IsNullOrWhiteSpace(personalContext)
-            ? [new ChatMessage("user", ChatInstructionFor(prompt) + prompt)]
+            ? [new ChatMessage("user", EndpointInstructionFor(prompt) + prompt)]
             :
             [
-                new ChatMessage("system", PersonalChatInstruction),
+                new ChatMessage("system", EndpointPersonalChatInstruction),
                 new ChatMessage("user",
                     personalContext + "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt),
             ];
+
+    private static string EndpointInstructionFor(string prompt) =>
+        ContainsKana(prompt) ? EndpointJapaneseChatInstruction : ChatInstruction;
 
     private static string ChatInstructionFor(string prompt) =>
         ContainsKana(prompt) ? JapaneseChatInstruction : ChatInstruction;
