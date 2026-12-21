@@ -78,6 +78,31 @@ public class ClaudeWorkModelTests : IDisposable
             && l.Contains("cost=$0.000105 (in=1000, cached=8000, cache write=0, out=10)") && l.Contains("$0.0001 since start"));
     }
 
+    [Theory]
+    // Quoting the assistant, whose words fill the screen, is what the prediction is for.
+    [InlineData("既定で古いsite/distを見るのは危ないから、新しいビルドを指すように直して。",
+        "既定で古いsite/distを見るのは危ないから、新しいビルドを指すように直して。")]
+    // A copy of what the writer already sent is still cut.
+    [InlineData("あと、本番のログを見てから定期実行側にも組み込んで溜まらない状態を確認して報告して。", "あと、")]
+    public async Task AReadConversation_CutsOnlyACopyOfTheWritersOwnWords(string answer, string expected)
+    {
+        const string assistant = "ゲートは既定で古いsite/distを見るので、作業ツリーの変更が反映されません。";
+        var work = new FakeWorkModel("Claude API model test", available: true) { Answer = new WorkAnswer(answer) };
+        var engine = new OpenAICompatibleSuggestionEngine(
+            _client, new InMemoryCredentialStore(null),
+            new OpenAICompatibleEndpointSettings(OpenAICompatibleEndpointConfiguration.DefaultBaseUrl, "local-model", OpenAICompatibleApiMode.ChatCompletions),
+            new LinesLogger(),
+            _ => "## 直近の会話\n[書き手]\n本番のログを見てから定期実行側にも組み込んで溜まらない状態を確認して報告して。\n[アシスタント]\n" + assistant + "\n",
+            isWork: _ => true, workModel: work);
+        var request = Request with
+        {
+            Prefix = "了解です。", SingleLine = true, ProcessName = "claude",
+            ScreenContext = "本番のログを見てから定期実行側にも組み込んで溜まらない状態を確認して報告して。\n" + assistant,
+        };
+
+        Assert.Equal(expected, await engine.GenerateAsync(request, CancellationToken.None));
+    }
+
     private sealed class FakeWorkModel(string name, bool available) : IWorkModel
     {
         public WorkAnswer Answer { get; init; } = new("");

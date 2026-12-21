@@ -129,7 +129,11 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             : PersonalContextBuilder.TrimTypedOverlap(text, request.Prefix);
 
         // Every partial and the final text are normalized against the same request.
-        var normalizer = new CompletionNormalizer(prompt, request);
+        // With the conversation read, the screen is mostly that conversation, and quoting the
+        // assistant's words is what the prediction is told to do. Only a copy of what the writer
+        // already wrote is cut.
+        var normalizer = new CompletionNormalizer(
+            prompt, request, personal is null ? null : PersonalContextBuilder.WriterTurns(personal));
         Action<string>? partialHandler = null;
         if (onPartial is not null)
         {

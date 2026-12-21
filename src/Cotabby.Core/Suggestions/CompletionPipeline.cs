@@ -51,7 +51,11 @@ public sealed class CompletionNormalizer
     private readonly SuggestionNormalizationContext _text;
     private readonly Lazy<ContextEchoGuard.Prepared> _echo;
 
-    public CompletionNormalizer(string prompt, SuggestionRequest request)
+    /// <param name="echoContext">
+    /// What a suggestion must not copy, in place of the screen. An app whose conversation is read
+    /// passes the writer's own messages, so quoting the assistant on screen stays allowed.
+    /// </param>
+    public CompletionNormalizer(string prompt, SuggestionRequest request, string? echoContext = null)
     {
         _text = new SuggestionNormalizationContext(
             new SuggestionNormalizationRequest(
@@ -62,7 +66,7 @@ public sealed class CompletionNormalizer
                 WordRange: request.WordRange));
         // Text that only continues the screen or the prompt's own notes is no suggestion, however clean it is.
         _echo = new(() => ContextEchoGuard.Prepare(
-            string.Join('\n', new[] { request.ScreenContext, request.LanguageInstruction }.Concat(request.SurfaceLines)),
+            string.Join('\n', new[] { echoContext ?? request.ScreenContext, request.LanguageInstruction }.Concat(request.SurfaceLines)),
             request.Prefix));
     }
 
