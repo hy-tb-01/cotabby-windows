@@ -23,7 +23,7 @@ internal sealed class EndpointSection
 
     private readonly StatusLine _status = new();
     private readonly Button _test;
-    private readonly ComboBox _discovered = new ComboBox { MinWidth = 44, ToolTip = "サーバーで見つかったモデル" }.Styled("Combo");
+    private readonly ComboBox _discovered = new ComboBox { Width = 220, ToolTip = "サーバーで見つかったモデル" }.Styled("Combo");
     private readonly PasswordBox _key = new PasswordBox { Width = 240 }.Styled("PasswordInput");
     private readonly TextBlock _keyStatus = Ui.Text("", "Caption");
     private readonly PasswordBox _claudeKey = new PasswordBox { Width = 240 }.Styled("PasswordInput");
@@ -47,6 +47,11 @@ internal sealed class EndpointSection
             {
                 _context.Change(s => s.EndpointModel = model);
             }
+        };
+        // Showing the rows lists the server's models, so one can be picked without a connection test.
+        _discovered.IsVisibleChanged += (_, _) =>
+        {
+            if (_discovered.IsVisible && _connection.State is OpenAICompatibleConnectionState.Idle) ListModels();
         };
         ShowConnection();
         ShowKeyStatus();
@@ -165,11 +170,12 @@ internal sealed class EndpointSection
 
     private SettingsRow Model()
     {
-        var model = new TextBox { Tag = "モデル識別子を入力", Width = 220 }.Styled("Input");
+        var model = new TextBox { Tag = "モデル識別子を入力", Width = 220, Margin = new Thickness(0, 8, 0, 0) }.Styled("Input");
         _rows.Bind(model, s => s.EndpointModel, (s, v) => s.EndpointModel = v.Trim());
         _context.OnRefresh(SelectDiscovered);
         return _rows.Labeled("モデル",
-            "サーバーが返したモデルから選ぶか、識別子を手入力します。", Ui.Across(model, _discovered))
+            "一覧から選ぶか、識別子を手入力します。変更はすぐに反映されます。",
+            new StackPanel { Margin = new Thickness(0, 9, 0, 9), Children = { _discovered, model } })
             .Tagged("endpoint identifier ollama lm studio vllm モデル 識別子 エンドポイント");
     }
 
@@ -219,6 +225,20 @@ internal sealed class EndpointSection
         catch (Exception ex)
         {
             _context.Host.LogError(ex, "Testing the endpoint connection failed.");
+        }
+    }
+
+    /// <summary>Fills the model list. Unlike a test, it never changes the selected model.</summary>
+    private async void ListModels()
+    {
+        if (!TryValidate(out var configuration, out _)) return;
+        try
+        {
+            await _connection.RefreshAsync(configuration, ReadKey(), _closed.Token);
+        }
+        catch (Exception ex)
+        {
+            _context.Host.LogError(ex, "Listing the endpoint's models failed.");
         }
     }
 
