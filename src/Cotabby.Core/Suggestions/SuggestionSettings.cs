@@ -40,8 +40,10 @@ public sealed record SuggestionSettings
     /// <summary>
     /// Suggests in an empty field too, from the conversation around it. Only an endpoint does,
     /// since its prompt carries the conversation; the engine answers nothing when there is none.
+    /// Off by default: a message box is empty for as long as an assistant beside it works, and
+    /// each pause of the screen would send a request. A summon still asks.
     /// </summary>
-    public bool SuggestInEmptyField { get; init; } = true;
+    public bool SuggestInEmptyField { get; init; }
 
     public SuggestionWordRange WordRange { get; init; } = new(12, 20);
 

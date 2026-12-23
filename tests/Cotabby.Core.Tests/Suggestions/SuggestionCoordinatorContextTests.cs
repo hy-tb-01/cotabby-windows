@@ -274,7 +274,7 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
     public async Task ChangedScreenText_LeavesANewEmptyFieldSuggestionUpForAWhile()
     {
         var reader = WatchTheScreen();
-        Coordinator.Settings = SuggestionSettings.Default with { ScreenContext = true, UsesEndpoint = true };
+        Coordinator.Settings = SuggestionSettings.Default with { ScreenContext = true, UsesEndpoint = true, SuggestInEmptyField = true };
         Coordinator.EmptyFieldScreenSettle = TimeSpan.Zero;
         Coordinator.EmptyFieldKeepFor = TimeSpan.FromMilliseconds(800);
         Engine.Completion = r => r.Prefix.Length > 0 ? ""
@@ -290,6 +290,38 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
         Assert.Equal("了解、そのまま進めて", Overlay.Text);
 
         await Shown("旅程を確認します");
+    }
+
+    [Fact]
+    public async Task ChangedScreenText_AsksNothingInAnEmptyField_AndLeavesASummonedSuggestionUp()
+    {
+        var reader = WatchTheScreen();
+        Coordinator.Settings = SuggestionSettings.Default with { ScreenContext = true, UsesEndpoint = true };
+        Coordinator.EmptyFieldScreenSettle = TimeSpan.Zero;
+        Engine.Completion = r => r.Prefix.Length > 0 ? "" : "了解、そのまま進めて";
+        Type("a");
+        await Settled();
+        Hook.Press(Keys.Special(KeyKind.Backspace, 0x08));
+        Focus.Replace(Fields.Text(""));
+
+        // An assistant's answer streams in beside the empty message box.
+        foreach (string topic in new[] { "the travel plans for Lisbon", "the weather forecast for the weekend" })
+        {
+            reader.Topic = topic;
+            await Task.Delay(200);
+            await Settled();
+        }
+        Assert.DoesNotContain(Engine.Requests, r => r.Prefix.Length == 0);
+        Assert.Equal("", Overlay.Text);
+
+        Coordinator.Summon();
+        await Shown("了解、そのまま進めて");
+        reader.Topic = "the lunch menu of the new restaurant";
+        await Task.Delay(300);
+        await Settled();
+
+        Assert.Equal("了解、そのまま進めて", Overlay.Text);
+        Assert.Single(Engine.Requests, r => r.Prefix.Length == 0);
     }
 
     [Fact]

@@ -304,9 +304,9 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
     }
 
     [Fact]
-    public async Task AnEmptiedField_AsksTheEndpointForTheNextMessage()
+    public async Task AnEmptiedField_AsksTheEndpointForTheNextMessage_WhereTurnedOn()
     {
-        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true, SuggestInEmptyField = true };
         Engine.Completion = r => r.Prefix.Length == 0 ? "了解、そのまま進めて" : "";
         Type("a");
         await Settled();
@@ -320,7 +320,7 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
     [Fact]
     public async Task AnEmptiedField_ShowsAWorkingChipUntilTheSuggestionArrives()
     {
-        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true, SuggestInEmptyField = true };
         Engine.Completion = r => r.Prefix.Length == 0 ? "了解、そのまま進めて" : "";
         Type("a");
         await Settled();
@@ -341,7 +341,7 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
     [Fact]
     public async Task AnEmptiedField_SaysSoWhenNothingCameBack()
     {
-        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true, SuggestInEmptyField = true };
         Coordinator.NothingChipFor = TimeSpan.FromMilliseconds(100);
         Engine.Completion = _ => "";
         Type("a");
@@ -355,9 +355,9 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
     }
 
     [Fact]
-    public async Task ASummon_AsksTheEndpointEvenWhereEmptyFieldsAreOff()
+    public async Task AnEmptiedField_AsksTheEndpointOnlyWhenSummoned()
     {
-        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true, SuggestInEmptyField = false };
+        Coordinator.Settings = SuggestionSettings.Default with { UsesEndpoint = true };
         Engine.Completion = r => r.Prefix.Length == 0 && r.Forced ? "了解、そのまま進めて" : "";
         Type("a");
         await Settled();
@@ -365,6 +365,7 @@ public sealed class SuggestionCoordinatorOrderingTests : CoordinatorHarness
         Focus.Replace(Fields.Text(""));
         await Settled();
         Assert.Equal("", Overlay.Text);
+        Assert.DoesNotContain(Engine.Requests, r => r.Prefix.Length == 0);
 
         Coordinator.Summon();
 

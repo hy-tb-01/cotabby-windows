@@ -334,6 +334,16 @@ public sealed partial class SuggestionCoordinator
         {
             _screenReadIdentity = _focusIdentity;
         }
+        else if (_focus.Current is { } current && !SuggestionAvailability.HasTextToContinue(current)
+            && !SuggestionAvailability.SuggestsInEmptyField(_settings)
+            // One made for text that has since gone, as when a message is sent, still goes.
+            && (_session is null || _sessionField is { } asked && !SuggestionAvailability.HasTextToContinue(asked)))
+        {
+            // Nothing is asked here on its own, so only a summon has a suggestion or a request to
+            // lose, and a conversation that keeps moving beside it would take it away at once.
+            _logger.LogDebug("The screen text changed beside an empty field; nothing is asked.");
+            return;
+        }
         else if (SuggestionAvailability.IsEmptyFieldToSuggestIn(_settings, _focus.Current)
             && _clock.GetElapsedTime(Volatile.Read(ref _lastKeyAt)) < EmptyFieldFollowFor)
         {
