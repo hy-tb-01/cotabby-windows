@@ -141,6 +141,9 @@ public sealed partial class SuggestionCoordinator : IAsyncDisposable
     // text last asked for a new suggestion there. Both are touched on the UI context only.
     private string? _screenReadIdentity;
     private long _screenRegeneratedAt = -1;
+    // The request being generated for typed text, with the screen text it was sent with. Set and
+    // cleared by requests on the pool, and read on the UI context.
+    private volatile GeneratingRequest? _generating;
     // When the user last typed or accepted in the field. Screen text that changes right after is
     // most likely their own text or a chat reply streaming above, not another conversation.
     private long _lastTypedAt;

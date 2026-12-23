@@ -324,6 +324,34 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
         Assert.Single(Engine.Requests, r => r.Prefix.Length == 0);
     }
 
+    [Theory]
+    [InlineData("the budget spreadsheet for the quarterly review 5", false)]
+    [InlineData("the budget spreadsheet for the quarterly review hello", false)]
+    [InlineData("our travel plans: Lisbon, five nights, two museums, one conference dinner", true)]
+    public async Task ChangedScreenText_WhileARequestIsUnderWay_AsksAgainOnlyWhenMuchOfItIsNew(string topic, bool asksAgain)
+    {
+        var reader = WatchTheScreen();
+        Engine.Completion = _ => " world again";
+        Type("h");
+        await Settled();
+        await Eventually(() => Coordinator.ScreenContext!.For(Focus.Current!) is not null, "the screen is read");
+        await Settled();
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Engine.Hold = hold;
+        Type("ello");
+        await Eventually(() => Engine.Requests.Any(r => r.Prefix == "hello"), "the request is sent");
+
+        reader.Topic = topic;
+        await Eventually(
+            () => Coordinator.ScreenContext!.For(Focus.Current!)?.Contains(topic[^5..], StringComparison.Ordinal) == true,
+            "the changed screen is read");
+        await Task.Delay(100);
+
+        Assert.Equal(asksAgain ? 2 : 1, Engine.Requests.Count(r => r.Prefix == "hello"));
+        hold.SetResult();
+        await Shown(" world again");
+    }
+
     [Fact]
     public async Task ChangedScreenText_RightAfterTyping_KeepsTheVisibleSuggestion()
     {

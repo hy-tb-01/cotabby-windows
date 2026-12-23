@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Cotabby.Core.Context;
 using Cotabby.Core.Focus;
 using Cotabby.Core.Spelling;
 using Cotabby.Core.Support;
@@ -45,6 +46,20 @@ public sealed partial class SuggestionCoordinator
         public bool Forced { get; init; }
     }
 
+    private sealed record GeneratingRequest(string RequestId, long Sequence, string FieldText, string ScreenContext, CancellationToken Ct);
+
+    /// <summary>
+    /// True when the request under way still answers the screen as it is now: it is for the last
+    /// key, and little on the screen is new since it was sent. Starting over would only make the
+    /// user wait again, most often for a screen that changed by what they just typed.
+    /// </summary>
+    private bool GeneratingRequestFits(FocusedField field) =>
+        _generating is { ScreenContext.Length: > 0 } running
+        && !running.Ct.IsCancellationRequested && running.Sequence == Volatile.Read(ref _keySequence)
+        && _screen?.For(field) is { } screen
+        && ScreenTextChange.IsSmall(
+            running.ScreenContext, SuggestionRequestFactory.ActiveScreenContext(screen, _settings), running.FieldText);
+
     private async Task PredictAsync(PredictionWork work, CancellationToken ct)
     {
         var (requestId, settings, _, sequence, _) = work;
@@ -73,7 +88,7 @@ public sealed partial class SuggestionCoordinator
                 // An endpoint is billed per request, so it gets no lookahead.
                 if (settings.PredictAheadWhileTyping && !settings.UsesEndpoint) prediction = StartTypingPrediction(field, sequence, ct);
                 if (settings.StreamWhileGenerating) stream = new PartialStream(requestId, field, settings, sequence, stopwatch, ct);
-                text = await GenerateForAsync(requestId, settings, field, prediction, stream, work.Forced, ct).ConfigureAwait(false);
+                text = await GenerateForAsync(work, field, prediction, stream, ct).ConfigureAwait(false);
                 // A cancelled request says nothing about how fast the engine is.
                 if (!ct.IsCancellationRequested) UpdateDebounce(settings, (int)stopwatch.ElapsedMilliseconds);
             }
@@ -90,6 +105,7 @@ public sealed partial class SuggestionCoordinator
         }
         finally
         {
+            if (_generating is { } mine && mine.RequestId == requestId) Interlocked.CompareExchange(ref _generating, null, mine);
             if (chipField is { } chipped)
             {
                 // Posted after any suggestion the request presented, which has then replaced the chip.
@@ -256,9 +272,10 @@ public sealed partial class SuggestionCoordinator
 
     /// <summary>Generates for the field, handing each partial to the lookahead and the stream when there are any.</summary>
     private async Task<string> GenerateForAsync(
-        string requestId, SuggestionSettings settings, FocusedField field, TypingPrediction? predicting,
-        PartialStream? streaming, bool forced, CancellationToken ct)
+        PredictionWork work, FocusedField field, TypingPrediction? predicting, PartialStream? streaming, CancellationToken ct)
     {
+        var (requestId, settings, _, sequence, _) = work;
+        bool forced = work.Forced;
         // A summon reads the screen as it is now instead of the last capture, which may be seconds old.
         string? screen = forced && settings.ScreenContext && _screen is { } source
             ? await source.ReadNowAsync(field, settings.UsesEndpoint, ct).ConfigureAwait(false)
@@ -276,6 +293,11 @@ public sealed partial class SuggestionCoordinator
             "Request {ReqId} context: screen={Screen} clipboard={Clipboard} history={History} surface={Surface}",
             requestId, request.ScreenContext.Length, request.ClipboardContext.Length,
             request.HistoryExamples.Count, request.SurfaceLines.Count);
+        // A request cancelled meanwhile leaves the newer one's place alone.
+        if (!ct.IsCancellationRequested)
+        {
+            _generating = new GeneratingRequest(requestId, sequence, field.Text, request.ScreenContext, ct);
+        }
         return await GenerateAsync(request, ct, onPartial).ConfigureAwait(false);
     }
 
