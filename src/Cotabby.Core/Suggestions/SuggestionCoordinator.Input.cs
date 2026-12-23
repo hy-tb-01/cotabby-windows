@@ -365,9 +365,14 @@ public sealed partial class SuggestionCoordinator
             _logger.LogDebug("The screen text changed right after typing; the visible suggestion stays.");
             return;
         }
-        else if (_session is null && GeneratingRequestFits(field))
+        else if (_session is null && (GeneratingRequestFits(field) || AwaitedContinuationFits(field)))
         {
             _logger.LogDebug("The screen text changed a little; the request under way goes on.");
+            return;
+        }
+        else if (_session is { } visible && VisibleSuggestionFits(visible, field))
+        {
+            _logger.LogDebug("The screen text changed a little; the visible suggestion stays.");
             return;
         }
         else if (Volatile.Read(ref _keySequence) == _screenRegeneratedAt)

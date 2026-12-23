@@ -33,7 +33,8 @@ public sealed partial class SuggestionCoordinator
             Forced = forced,
         };
         // The debounce runs alongside the wait for the host to show the key, not after it.
-        LogFailure(_work.Submit(ct => PredictAsync(work, ct), settle ?? TimeSpan.Zero), "Request " + work.RequestId);
+        _requestTask = _work.Submit(ct => PredictAsync(work, ct), settle ?? TimeSpan.Zero);
+        LogFailure(_requestTask, "Request " + work.RequestId);
     }
 
     /// <summary>What one prediction was asked with, taken on the UI context when it was scheduled.</summary>
@@ -54,11 +55,36 @@ public sealed partial class SuggestionCoordinator
     /// user wait again, most often for a screen that changed by what they just typed.
     /// </summary>
     private bool GeneratingRequestFits(FocusedField field) =>
-        _generating is { ScreenContext.Length: > 0 } running
+        _generating is { } running
         && !running.Ct.IsCancellationRequested && running.Sequence == Volatile.Read(ref _keySequence)
-        && _screen?.For(field) is { } screen
-        && ScreenTextChange.IsSmall(
-            running.ScreenContext, SuggestionRequestFactory.ActiveScreenContext(screen, _settings), running.FieldText);
+        && ScreenStillFits(field, running.ScreenContext, running.FieldText);
+
+    /// <summary>
+    /// True when the visible suggestion was made for a screen little different from the one there
+    /// now. Each change is measured from that screen, so many small ones still add up to a new one.
+    /// </summary>
+    private bool VisibleSuggestionFits(SuggestionSession session, FocusedField field) =>
+        _lastAnswered is { } answered && answered.RequestId == session.RequestId
+        && ScreenStillFits(field, answered.ScreenContext, answered.FieldText + "\n" + field.Text);
+
+    /// <summary>True when little of the screen text now is new next to the text something was made with.</summary>
+    private bool ScreenStillFits(FocusedField field, string madeWith, string fieldText)
+    {
+        if (madeWith.Length == 0 || _screen?.For(field) is not { } screen) return false;
+        bool small = ScreenTextChange.IsSmall(
+            madeWith, SuggestionRequestFactory.ActiveScreenContext(screen, _settings), fieldText, out string measure);
+        _logger.LogDebug("New character pairs on the screen: {Measure}.", measure);
+        return small;
+    }
+
+    /// <summary>Records what a request answers with, so a small change of the screen leaves it be.</summary>
+    private void MarkAnswering(GeneratingRequest answering)
+    {
+        // A request cancelled meanwhile leaves the newer one's place alone.
+        if (answering.Ct.IsCancellationRequested) return;
+        _lastAnswered = answering;
+        _generating = answering;
+    }
 
     private async Task PredictAsync(PredictionWork work, CancellationToken ct)
     {
@@ -80,7 +106,8 @@ public sealed partial class SuggestionCoordinator
             string text;
             if (!work.Forced && await TakePrefetchedAsync(field, ct).ConfigureAwait(false) is { } prefetched)
             {
-                text = prefetched;
+                text = prefetched.Text;
+                MarkAnswering(new GeneratingRequest(requestId, sequence, field.Text, prefetched.ScreenContext, ct));
                 _logger.LogDebug("Request {ReqId} answered by the prefetched continuation.", requestId);
             }
             else
@@ -293,11 +320,7 @@ public sealed partial class SuggestionCoordinator
             "Request {ReqId} context: screen={Screen} clipboard={Clipboard} history={History} surface={Surface}",
             requestId, request.ScreenContext.Length, request.ClipboardContext.Length,
             request.HistoryExamples.Count, request.SurfaceLines.Count);
-        // A request cancelled meanwhile leaves the newer one's place alone.
-        if (!ct.IsCancellationRequested)
-        {
-            _generating = new GeneratingRequest(requestId, sequence, field.Text, request.ScreenContext, ct);
-        }
+        MarkAnswering(new GeneratingRequest(requestId, sequence, field.Text, request.ScreenContext, ct));
         return await GenerateAsync(request, ct, onPartial).ConfigureAwait(false);
     }
 

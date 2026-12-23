@@ -352,6 +352,71 @@ public sealed class SuggestionCoordinatorContextTests : CoordinatorHarness
         await Shown(" world again");
     }
 
+    [Theory]
+    [InlineData("the budget spreadsheet for the quarterly review 5", false)]
+    [InlineData("the budget spreadsheet for the quarterly review hello world", false)]
+    [InlineData("our travel plans: Lisbon, five nights, two museums, one conference dinner", true)]
+    public async Task ChangedScreenText_WhileAnAcceptAwaitsItsContinuation_AsksAgainOnlyWhenMuchOfItIsNew(string topic, bool asksAgain)
+    {
+        var reader = WatchTheScreen();
+        Engine.Completion = r => r.Prefix == "hello" ? " world" : r.Prefix == "hello world" ? " again" : "";
+        Type("h");
+        await Settled();
+        await Eventually(() => Coordinator.ScreenContext!.For(Focus.Current!) is not null, "the screen is read");
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Engine.Hold = hold;
+        Engine.Holds = r => r.Prefix == "hello world";
+        Type("ello");
+        await Shown(" world");
+        Assert.True(Hook.Press(Backtick));
+        await Eventually(() => Focus.Current!.Text == "hello world", "the suggestion is inserted");
+
+        reader.Topic = topic;
+        await Eventually(
+            () => Coordinator.ScreenContext!.For(Focus.Current!)?.Contains(topic[^5..], StringComparison.Ordinal) == true,
+            "the changed screen is read");
+        await Task.Delay(100);
+
+        Assert.Equal(asksAgain, Engine.Cancelled.Contains("hello world"));
+        hold.SetResult();
+        await Shown(" again");
+        Assert.Equal(asksAgain ? 2 : 1, Engine.Requests.Count(r => r.Prefix == "hello world"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASmallScreenChange_LeavesTheVisibleSuggestionUp(bool continuation)
+    {
+        Coordinator.ScreenChangeGrace = TimeSpan.Zero;
+        var reader = WatchTheScreen();
+        Engine.Completion = r => r.Prefix == "hello" ? " world" : r.Prefix == "hello world" ? " again" : "";
+        Type("h");
+        await Settled();
+        await Eventually(() => Coordinator.ScreenContext!.For(Focus.Current!) is not null, "the screen is read");
+        Type("ello");
+        await Shown(" world");
+        if (continuation)
+        {
+            Assert.True(Hook.Press(Backtick));
+            await Shown(" again");
+        }
+        await Settled();
+        int requests = Engine.Requests.Count;
+        string shown = Overlay.Text;
+
+        reader.Topic += " 5";
+        await Eventually(() => Coordinator.ScreenContext!.For(Focus.Current!)!.Contains("review 5"), "the changed screen is read");
+        await Task.Delay(100);
+        await Settled();
+        Assert.Equal(shown, Overlay.Text);
+        Assert.Equal(requests, Engine.Requests.Count);
+
+        // Another conversation still takes it away.
+        reader.Topic = "our travel plans: Lisbon, five nights, two museums, one conference dinner";
+        await Eventually(() => Engine.Requests.Any(r => r.ScreenContext.Contains("Lisbon")), "the new screen is asked about");
+    }
+
     [Fact]
     public async Task ChangedScreenText_RightAfterTyping_KeepsTheVisibleSuggestion()
     {

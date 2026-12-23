@@ -144,6 +144,11 @@ public sealed partial class SuggestionCoordinator : IAsyncDisposable
     // The request being generated for typed text, with the screen text it was sent with. Set and
     // cleared by requests on the pool, and read on the UI context.
     private volatile GeneratingRequest? _generating;
+    // The last request that got as far as an answer. Unlike the one above it stays once the
+    // request ends, to tell what screen the visible suggestion was made for.
+    private volatile GeneratingRequest? _lastAnswered;
+    // The last request scheduled, done once it has ended. UI context only.
+    private Task _requestTask = Task.CompletedTask;
     // When the user last typed or accepted in the field. Screen text that changes right after is
     // most likely their own text or a chat reply streaming above, not another conversation.
     private long _lastTypedAt;

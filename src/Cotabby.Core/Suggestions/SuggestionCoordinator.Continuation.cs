@@ -11,8 +11,9 @@ public sealed partial class SuggestionCoordinator
     /// A generation for the text a suggestion leaves once used, started before it is. The text may
     /// still be generating; empty means it produced nothing.
     /// </summary>
+    /// <param name="ScreenContext">The screen text it is generated with, empty when there is none.</param>
     private sealed record PrefetchedContinuation(
-        string FocusIdentity, string PrecedingText, Task<string> Text, CancellationTokenSource Cancel);
+        string FocusIdentity, string PrecedingText, string ScreenContext, Task<string> Text, CancellationTokenSource Cancel);
 
     /// <summary>
     /// Starts evaluating the prompt of a field that just gained focus. The engine gives it up as soon
@@ -119,11 +120,12 @@ public sealed partial class SuggestionCoordinator
         string identity = FocusIdentity(field);
         CancelPrefetch();
         var cts = _prefetch = new CancellationTokenSource();
+        string? screen = settings.ScreenContext ? _screen?.For(field) : null;
         var text = Task.Run(async () =>
         {
             try
             {
-                var request = BuildRequest(field, NewRequestId("pre_"), settings);
+                var request = BuildRequest(field, NewRequestId("pre_"), settings, screen);
                 string generated = await GenerateAsync(request, cts.Token).ConfigureAwait(false);
                 if (generated.Length > 0) _logger.LogDebug("Prefetched the continuation of {ReqId}.", forRequest);
                 return cts.IsCancellationRequested ? "" : generated;
@@ -134,7 +136,8 @@ public sealed partial class SuggestionCoordinator
                 return "";
             }
         });
-        Volatile.Write(ref _prefetched, new PrefetchedContinuation(identity, preceding, text, cts));
+        Volatile.Write(ref _prefetched, new PrefetchedContinuation(
+            identity, preceding, SuggestionRequestFactory.ActiveScreenContext(screen, settings), text, cts));
     }
 
     /// <summary>
@@ -166,7 +169,7 @@ public sealed partial class SuggestionCoordinator
     /// The prefetched continuation when it was generated for this very text, waiting for it if it is
     /// still running. Used once. Null when there is none for this text or it produced nothing.
     /// </summary>
-    private async Task<string?> TakePrefetchedAsync(FocusedField field, CancellationToken ct)
+    private async Task<(string Text, string ScreenContext)?> TakePrefetchedAsync(FocusedField field, CancellationToken ct)
     {
         var prefetched = Volatile.Read(ref _prefetched);
         if (prefetched is null) return null;
@@ -186,8 +189,19 @@ public sealed partial class SuggestionCoordinator
         string text = await prefetched.Text.WaitAsync(ct).ConfigureAwait(false);
         if (Interlocked.CompareExchange(ref _prefetched, null, prefetched) != prefetched) return null;
         if (joinedBySpace) text = text.StartsWith(' ') ? text[1..] : "";
-        return text.Length == 0 ? null : text;
+        return text.Length == 0 ? null : (text, prefetched.ScreenContext);
     }
+
+    /// <summary>
+    /// True while the request after an accept waits, or is about to wait, for a continuation that
+    /// still answers the screen as it is now. The request itself checks the text it is for.
+    /// </summary>
+    private bool AwaitedContinuationFits(FocusedField field) =>
+        Volatile.Read(ref _prefetched) is { } prefetched
+        && !prefetched.Cancel.IsCancellationRequested && prefetched.FocusIdentity == FocusIdentity(field)
+        // With no request to use it, a leftover one must not keep a changed screen from being asked about.
+        && (_pendingInsertChars > 0 || !_requestTask.IsCompleted)
+        && ScreenStillFits(field, prefetched.ScreenContext, prefetched.PrecedingText);
 
     private void CancelPrefetch()
     {
