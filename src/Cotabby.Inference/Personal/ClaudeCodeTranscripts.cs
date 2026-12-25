@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -30,7 +31,7 @@ internal static partial class ClaudeCodeTranscripts
                 continue;
             }
             // Work sessions never reach the voice samples, which go to every request.
-            if (t is null || t.Work) continue;
+            if (t is null || t.Work || !HasWriter(t)) continue;
             taken++;
             yield return t;
         }
@@ -40,11 +41,15 @@ internal static partial class ClaudeCodeTranscripts
     public static Transcript? Open(string root, string windowTitle, IReadOnlyList<string> work)
     {
         Transcript? newest = null;
-        foreach (var file in Files(root, DateTime.UtcNow - TimeSpan.FromDays(2)).Take(40))
+        // Scheduled runs write hundreds of transcripts a day, so the one on screen can be far down
+        // the list. With a title to look for, the others are told apart by theirs alone.
+        bool titled = windowTitle.Length > 0;
+        foreach (var file in Files(root, DateTime.UtcNow - TimeSpan.FromDays(2)).Take(titled ? 2000 : 40))
         {
             Transcript? t;
             try
             {
+                if (titled && !TitlesMatch(TitleOf(file), windowTitle)) continue;
                 t = Read(file, work);
             }
             catch (IOException)
@@ -53,25 +58,72 @@ internal static partial class ClaudeCodeTranscripts
             }
             if (t is null) continue;
             if (windowTitle.Length > 0 && TitlesMatch(t.Title, windowTitle)) return t;
-            newest ??= t;
+            if (HasWriter(t)) newest ??= t;
         }
         // A window that names its conversation gets that one or none: the newest file is then
         // another session, often one running in the background, and mixing it in misleads.
         return windowTitle.Length > 0 ? null : newest;
     }
 
+    private static readonly ConcurrentDictionary<string, (DateTime At, string Title)> Titles = new();
+
+    /// <summary>The transcript's current title, read from its end and kept until the file changes.</summary>
+    internal static string TitleOf(string file)
+    {
+        var at = WriteTime(file);
+        if (Titles.TryGetValue(file, out var known) && known.At == at) return known.Title;
+        string title = LastTitle(file);
+        Titles[file] = (at, title);
+        return title;
+    }
+
+    private static string LastTitle(string file)
+    {
+        const int chunk = 256 * 1024;
+        // Longest title line expected; chunks overlap by it so none is split between two.
+        const int overlap = 4096;
+        var marker = "{\"type\":\"custom-title\""u8;
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var buffer = new byte[(int)Math.Min(stream.Length, chunk + overlap)];
+        for (long end = stream.Length; end > 0; end -= chunk)
+        {
+            long start = Math.Max(0, end - chunk);
+            stream.Position = start;
+            int read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            var text = buffer.AsSpan(0, read);
+            while (text.LastIndexOf(marker) is var i and >= 0)
+            {
+                var line = text[i..];
+                int stop = line.IndexOf((byte)'\n');
+                try
+                {
+                    using var doc = JsonDocument.Parse((stop < 0 ? line : line[..stop]).ToArray());
+                    return Str(doc.RootElement, "customTitle");
+                }
+                catch (JsonException)
+                {
+                    // Still being written: the one before it holds.
+                    text = text[..i];
+                }
+            }
+        }
+        return "";
+    }
+
+    // A scheduled session has none until the person answers it.
+    private static bool HasWriter(Transcript t) => t.Turns.Any(turn => !turn.FromAssistant);
+
     private static IEnumerable<string> Files(string root, DateTime since)
     {
         if (!Directory.Exists(root)) return [];
         var found = new List<(string Path, DateTime At)>();
-        foreach (var dir in Directory.EnumerateDirectories(root))
+        foreach (var dir in new DirectoryInfo(root).EnumerateDirectories())
         {
-            // A folder untouched since then holds nothing newer.
-            if (Directory.GetLastWriteTimeUtc(dir) < since) continue;
-            foreach (var file in Directory.EnumerateFiles(dir, "*.jsonl"))
+            // The folder's own time says nothing: writing to a file in it leaves that time as it was.
+            // The listing carries each file's time, so thousands of folders need no call per file.
+            foreach (var file in dir.EnumerateFiles("*.jsonl"))
             {
-                var at = WriteTime(file);
-                if (at >= since) found.Add((file, at));
+                if (file.LastWriteTimeUtc >= since) found.Add((file.FullName, file.LastWriteTimeUtc));
             }
         }
         return found.OrderByDescending(f => f.At).Select(f => f.Path);
@@ -117,9 +169,11 @@ internal static partial class ClaudeCodeTranscripts
                 if (type == "user")
                 {
                     if (Str(root, "userType") != "external" || !OwnerEntrypoints.Contains(Str(root, "entrypoint"))) continue;
+                    // A session the app started on a schedule is the person's too: they may be typing
+                    // their first message in it.
+                    owner = true;
                     string text = UserText(root);
                     if (text.Length == 0) continue;
-                    owner = true;
                     turns.Add(new Turn(false, text));
                 }
                 else
@@ -152,10 +206,11 @@ internal static partial class ClaudeCodeTranscripts
                 .Select(b => Str(b, "text"))),
             _ => "",
         };
-        text = text.Trim();
-        // Tags the app or a hook adds, and interruptions, are not the person's words.
+        // Tags the app or a hook adds, and interruptions, are not the person's words. A reminder can
+        // stand before what they typed, as in a session's first message, so it goes first.
+        text = SystemTag().Replace(text, "").Trim();
         if (text.Length == 0 || text[0] == '<' || text.StartsWith("[Request interrupted", StringComparison.Ordinal)) return "";
-        return SystemTag().Replace(text, "").Trim();
+        return text;
     }
 
     private static string AssistantText(JsonElement root)

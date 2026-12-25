@@ -519,8 +519,25 @@ public sealed partial class PersonalContextBuilder
         return MetaWords.Any(w => s.Contains(w, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// True when the suggestion opens as an answer to the draft: 「はい、」 or 「分かりました」 right
+    /// after a question or in the middle of a sentence. After a finished sentence or a line break
+    /// the writer may well say it themselves, so there it stays.
+    /// </summary>
+    public static bool AnswersDraft(string suggestion, string typed)
+    {
+        string draft = typed.TrimEnd(' ', '\u3000');
+        if (draft.Length == 0 || draft[^1] is '。' or '！' or '!' or '\n' or '\r' or '、' or '」') return false;
+        string s = suggestion.TrimStart();
+        return AnswerOpenings.Any(o => s.StartsWith(o, StringComparison.Ordinal));
+    }
+
+    private static readonly string[] AnswerOpenings =
+        ["はい、", "はい。", "分かりました", "わかりました", "承知しました", "承知いたしました", "かしこまりました"];
+
     private static readonly string[] NoteOnlyPhrases =
-        ["入力済みの文章", "言い足すことはない", "言い足すことはありません", "言い足すことがない", "続きはありません", "出力しません", "出力することはありません"];
+        ["入力済みの文章", "言い足すことはない", "言い足すことはありません", "言い足すことがない", "続きはありません", "出力しません", "出力することはありません",
+            "その続きとして", "書き手は「", "書き手は『", "入力済みの文は", "予測した限りでは", "予測対象の文", "答えは書かず", "書き手の口調", "入力途中は"];
 
     private static readonly string[] MetaWords = ["入力済み", "入力欄", "入力途中", "書き手", "言い足す", "続きはない", "出力"];
 

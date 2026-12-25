@@ -94,6 +94,76 @@ public sealed class PersonalContextBuilderTests : IDisposable
     }
 
     [Fact]
+    public void ClaudeCode_FindsASessionWhoseFolderWasLastTouchedLongAgo()
+    {
+        var file = ClaudeTranscript("a", Title("補完の調整"), User("入れて試して"), Assistant("入れました。"));
+        // Appending to a file leaves its folder's time as it was.
+        Directory.SetLastWriteTimeUtc(Path.GetDirectoryName(file)!, DateTime.UtcNow.AddDays(-5));
+
+        Assert.NotNull(ClaudeCodeTranscripts.Open(Path.Combine(_root, "claude"), "補完の調整", []));
+    }
+
+    [Fact]
+    public void ClaudeCode_FindsTheNamedSessionBehindManyNewerOnes()
+    {
+        var file = ClaudeTranscript("a", Title("仮の題名"), User("入れて試して"), Title("補完の調整"), Assistant(new string('あ', 200_000)));
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-5));
+        for (int i = 0; i < 60; i++) ClaudeTranscript("s" + i, User("毎時の集計", entry: "sdk-ts"), Assistant("済み"));
+        string root = Path.Combine(_root, "claude");
+
+        Assert.Equal(2, ClaudeCodeTranscripts.Open(root, "補完の調整", [])?.Turns.Count);
+        // A session renamed since is found by its new title only.
+        Assert.Null(ClaudeCodeTranscripts.Open(root, "仮の題名", []));
+        File.AppendAllText(file, Title("別の題名") + "\n" + "{\"type\":\"custom-title\",\"custom");
+        Assert.NotNull(ClaudeCodeTranscripts.Open(root, "別の題名", []));
+    }
+
+    [Fact]
+    public void ClaudeCode_KeepsAFirstMessageThatFollowsAReminder()
+    {
+        var file = ClaudeTranscript("a", User("<system-reminder>x</system-reminder>\n番号を探して"), Assistant("探します。"));
+
+        Assert.Equal(["番号を探して", "探します。"], ClaudeCodeTranscripts.Read(file, [])!.Turns.Select(t => t.Text));
+    }
+
+    [Fact]
+    public void ClaudeCode_ReadsAScheduledSessionBeforeThePersonAnswersIt()
+    {
+        ClaudeTranscript("a", Title("朝の点検"), User("<scheduled-task name=\"x\">点検して</scheduled-task>"), Assistant("合格率は62%でした。"));
+        string root = Path.Combine(_root, "claude");
+
+        var t = ClaudeCodeTranscripts.Open(root, "朝の点検", []);
+
+        Assert.Equal(["合格率は62%でした。"], t!.Turns.Select(x => x.Text));
+        Assert.True(ClaudeCodeTranscripts.Open(root, "朝の点検", ["app"])!.Work);
+        // It holds nothing of the person's voice, and a window without a title does not mean it.
+        Assert.Empty(ClaudeCodeTranscripts.Recent(root, DateTime.MinValue, [], 10));
+        Assert.Null(ClaudeCodeTranscripts.Open(root, "", []));
+    }
+
+    [Theory]
+    [InlineData("はい、そこを詰めましょう。", "合格率を上げるように工夫の余地", true)]
+    [InlineData("分かりました、見直します", "もう一回分けて見たい", true)]
+    [InlineData("はい、あります。", "工夫の余地ってある？", true)]
+    [InlineData("承知しました。木曜で進めます。", "ご連絡ありがとうございます。", false)]
+    [InlineData("はい、木曜で大丈夫です。", "お疲れさまです\n", false)]
+    [InlineData("ってある？", "合格率を上げるように工夫の余地", false)]
+    public void AnswersDraft_CatchesAReplyToTheWriter(string suggestion, string typed, bool answers) =>
+        Assert.Equal(answers, PersonalContextBuilder.AnswersDraft(suggestion, typed));
+
+    [Theory]
+    [InlineData("この間取りってどう思う？\nhttps://example.com/", true)]
+    [InlineData("どう思う?", true)]
+    [InlineData("https://example.com/?a=1 を見て。", false)]
+    public void DraftReminder_SaysNotToAnswerAQuestion(string typed, bool asks) =>
+        Assert.Equal(asks, Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.DraftReminder(typed).Contains("答えを知っていても書かない"));
+
+    [Theory]
+    [InlineData("出力された文字の中で、書き手は「返事になる」と問題を指摘している。その続きとして、一言を書く。")]
+    [InlineData("予測した限りでは、入力済みの文は質問で言い切っているので、付け足す形で続けます。")]
+    public void IsMetaNote_CatchesAnExplanationOfTheTask(string note) => Assert.True(PersonalContextBuilder.IsMetaNote(note));
+
+    [Fact]
     public async Task IsWorkWindow_SendsWorkAndUnknownSessionsToTheWorkModel()
     {
         File.WriteAllText(Sources.ScopeConfig, """{"work":["office_tasks"]}""");

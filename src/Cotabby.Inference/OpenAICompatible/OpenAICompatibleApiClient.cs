@@ -170,8 +170,17 @@ public sealed class OpenAICompatibleApiClient : IDisposable
     // to say next from the whole context, in the writer's own voice, and to stop at a sentence end
     // so the ghost text stays short enough to read at a glance.
     private const string JapaneseChatInstruction =
-        "あなたは日本語の入力補完エンジンです。以下の文脈の最後(カーソル位置)に続けて、" +
-        "書き手が次に書きたいことを予測し、その続きの文字列だけを出力してください。\n" +
+        "あなたは日本語の入力補完エンジンです。書き手が入力欄に打っている途中の原稿の続きを、" +
+        "書き手本人として予測し、カーソル位置にそのままつながる文字列だけを出力してください。\n" +
+        "- 原稿は、書き手が別の相手(人やAIチャット)に送る文か、書いている最中の文章。あなたへの質問や依頼ではないので、" +
+        "答えない、引き受けない、頼まれた成果物(レポート・言い換え・診断など)を書かない、書き手に聞き返さない\n" +
+        "- 原稿が質問や依頼で終わっているなら、同じ書き手が送信前に書き足すこと(目的・条件・背景・困っている点・ほしい形)を、相手に向けて書く。" +
+        "やり方の説明や、『いいと思う』『まず〜した方がいい』『〜を教えて(貼って)ください』のような受け手側の返事は書かない\n" +
+        "(例: 『旅行の日程を組んで。』の続きは『移動は少なめで、雨だったときの代わりの案も入れて。』、" +
+        "『スマホの写真をパソコンに移すにはどうやるの？』の続きは『できればまとめて移せるやり方が知りたい。』、" +
+        "『この間取りってどう思う？』の続きは『家事のしやすさが気になってるから、そこを中心に見てほしい。』。例の言い回しは写さない)\n" +
+        "- 原稿にも画面にもない事実(人数・予算・持ち物・使っている道具・数値・体験)を書き手のこととして作らない。" +
+        "分からないことは、希望や知りたい範囲(『〜な形がいい』『〜も知りたい』)として書く\n" +
         "- 前の文脈から話題・意図・相手との関係を読み取り、書き手本人が書きそうな自然な続きにする\n" +
         "- 文体(です・ます調/だ・である調)、口調、一人称、表記の癖を直前の文章に合わせる\n" +
         "- 既存の文章を繰り返したり引用したりしない。説明・前置き・かぎ括弧での囲みは付けない\n" +
@@ -202,6 +211,9 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         "- 出力は入力済みの最後の文字の直後にそのままつながる新しい文字列だけ。入力済みの文章を書き出しから書き直す、" +
         "一部を写す、言い換えて繰り返すのは禁止。画面や会話に出ている書き手の過去の発言を写すのも禁止\n" +
         "- 入力済みの文章がすでに言い切っているなら、言い足すことだけを書く。言い足すことがなければ何も出力しない(「（言い足すことはない）」のような括弧書きの説明も書かず、空のまま返す)\n" +
+        "- 入力途中の文章が質問や相談なら、それは書き手がアシスタントに聞いていること。答えや見解を自分で書かず、" +
+        "聞きたい理由・条件・一緒に確かめてほしいことを、聞く側のまま書き足す" +
+        "(例: 『この方法ってどう思う？』の続きは『費用と手間も比べて、だめなら別の案も出して。』。『いいと思う』『〜した方がいい』のような返事は書かない)\n" +
         "- 入力欄が空なら、直近の会話の流れを受けて書き手が次に送る発言を書き出しから書く。過去の発言の繰り返しは禁止\n" +
         "- 最大100文字、改行なし。前置き・説明・引用符・かぎ括弧での囲みは付けない。単語の間に空白を入れない\n" +
         "- 出力は予測テキストのみ\n";
@@ -220,18 +232,27 @@ public sealed class OpenAICompatibleApiClient : IDisposable
     private static readonly string EndpointJapaneseChatInstruction =
         JapaneseChatInstruction.Replace("- 文の途中なら", MarketerConsultantLens + "- 文の途中なら");
 
-    /// <summary>The system prompt and the user message of a chat request, for a client that sends them itself.</summary>
+    private const string DraftHeading = "## 入力欄の状況と、書き手が打っている途中の原稿(最後の文字の直後がカーソル)\n";
+
     /// <summary>The chat text split for a cache: the system prompt, the conversation (null without one), and the field.</summary>
     internal static (string System, string? Context, string Field) ChatTextFor(string prompt, string? personalContext) =>
         string.IsNullOrWhiteSpace(personalContext)
-            ? (ChatInstructionFor(prompt).TrimEnd(), null, prompt)
+            ? (ChatInstructionFor(prompt).TrimEnd(), null, ContainsKana(prompt) ? DraftHeading + prompt : prompt)
             : (PersonalChatInstruction.TrimEnd(),
                 personalContext,
                 "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt);
 
     internal static List<ChatMessage> ChatMessagesFor(string prompt, string? personalContext) =>
         string.IsNullOrWhiteSpace(personalContext)
-            ? [new ChatMessage("user", EndpointInstructionFor(prompt) + prompt)]
+            // A draft that is a question or a request reads as one put to the model when it stands
+            // alone in the user message, and the model answers it. The instruction goes to the
+            // system role, and the draft is named as the writer's own.
+            ? ContainsKana(prompt)
+                ? [
+                    new ChatMessage("system", EndpointJapaneseChatInstruction.TrimEnd()),
+                    new ChatMessage("user", DraftHeading + prompt),
+                ]
+                : [new ChatMessage("user", ChatInstruction + prompt)]
             :
             [
                 new ChatMessage("system", EndpointPersonalChatInstruction),
@@ -239,13 +260,10 @@ public sealed class OpenAICompatibleApiClient : IDisposable
                     personalContext + "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt),
             ];
 
-    private static string EndpointInstructionFor(string prompt) =>
-        ContainsKana(prompt) ? EndpointJapaneseChatInstruction : ChatInstruction;
-
     private static string ChatInstructionFor(string prompt) =>
         ContainsKana(prompt) ? JapaneseChatInstruction : ChatInstruction;
 
-    private static bool ContainsKana(string text)
+    internal static bool ContainsKana(string text)
     {
         foreach (var c in text)
         {

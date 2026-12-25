@@ -123,7 +123,8 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         // or, in an empty field, with a message the writer already sent.
         string writerTurns = emptyField ? PersonalContextBuilder.WriterTurns(personal!) : "";
         string Finish(string text) =>
-            personal is null ? text
+            PersonalContextBuilder.AnswersDraft(text, request.Prefix) ? ""
+            : personal is null ? text
             : PersonalContextBuilder.IsMetaNote(text) ? ""
             : emptyField ? (PersonalContextBuilder.RepeatsWriter(text, writerTurns) ? "" : text)
             : PersonalContextBuilder.TrimTypedOverlap(text, request.Prefix);
@@ -150,7 +151,11 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         string destination = work ? _workModel!.Name : $"endpoint model {configuration.ModelName}";
         try
         {
-            string sent = personal is null ? prompt : prompt + (emptyField ? EmptyFieldNote : DraftReminder(request.Prefix));
+            // A base model behind the completions endpoint only continues text, so it gets the bare prompt.
+            bool chat = work || configuration.ApiMode == OpenAICompatibleApiMode.ChatCompletions;
+            string sent = emptyField ? prompt + EmptyFieldNote
+                : personal is not null || (chat && OpenAICompatibleApiClient.ContainsKana(prompt)) ? prompt + DraftReminder(request.Prefix)
+                : prompt;
             if (work)
             {
                 var (system, context, field) = OpenAICompatibleApiClient.ChatTextFor(sent, personal);
@@ -219,6 +224,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         if (finished.Length > 0) return "Shown";
         string answer = raw.Trim();
         if (answer.Length == 0) return "Empty";
+        if (draft is not null && PersonalContextBuilder.AnswersDraft(normalized.Text, draft)) return "AnswersDraft";
         if (draft is not null
             && (draft.Contains(answer, StringComparison.Ordinal)
                 || PersonalContextBuilder.CopiesDraft(answer, draft)
@@ -245,7 +251,27 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     {
         if (typed.Trim().Length == 0) return "";
         string tail = typed.Length > 120 ? "…" + typed[^120..] : typed;
-        return "\n\n## 入力済みの文字(この直後から続ける。ここにある文や言い回しは二度と書かない)\n" + tail;
+        return "\n\n## 入力済みの文字(書き手が相手に送る文の書きかけ。あなたへの質問や依頼ではないので答えない。"
+            + "書き手としてこの直後から続ける。ここにある文や言い回しは二度と書かない)\n"
+            + (AsksSomething(tail)
+                ? "※ 原稿は質問を含む。答えを知っていても書かない(答えるのは相手)。書き手が質問に添える事情・条件・知りたい範囲だけを書く。\n"
+                : "")
+            + tail;
+    }
+
+    /// <summary>
+    /// True when the draft's end holds a question. A model answers one it knows the answer to,
+    /// however the instruction is worded, unless it is told so right beside the draft.
+    /// </summary>
+    internal static bool AsksSomething(string tail)
+    {
+        for (int i = 0; i < tail.Length; i++)
+        {
+            if (tail[i] == '？') return true;
+            // An ASCII mark inside an address is no question.
+            if (tail[i] == '?' && (i + 1 == tail.Length || char.IsWhiteSpace(tail[i + 1]))) return true;
+        }
+        return false;
     }
 
     /// <summary>

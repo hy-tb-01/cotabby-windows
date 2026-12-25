@@ -518,6 +518,23 @@ public class OpenAICompatibleApiClientTests : IDisposable
     }
 
     [Fact]
+    public void AJapaneseDraftIsNamedAsTheWritersOwn_NotSentAsAQuestionToTheModel()
+    {
+        const string draft = "この間取りってどう思う？";
+        var plain = OpenAICompatibleApiClient.ChatMessagesFor(draft, null);
+        var (workSystem, _, workField) = OpenAICompatibleApiClient.ChatTextFor(draft, null);
+
+        Assert.Equal(["system", "user"], plain.Select(m => m.Role));
+        Assert.Contains("あなたへの質問や依頼ではない", plain[0].Content);
+        Assert.Contains("あなたへの質問や依頼ではない", workSystem);
+        Assert.StartsWith("## ", plain[1].Content);
+        Assert.EndsWith(draft, plain[1].Content);
+        Assert.Equal(plain[1].Content, workField);
+        // English keeps its single message.
+        Assert.Single(OpenAICompatibleApiClient.ChatMessagesFor("What do you think?", null));
+    }
+
+    [Fact]
     public void TheEndpointProposesAsAMarketer_AndTheWorkModelDoesNot()
     {
         const string marker = "マーケター＆コンサルの目線";
