@@ -152,6 +152,13 @@ public sealed class PersonalContextBuilderTests : IDisposable
         Assert.Equal(answers, PersonalContextBuilder.AnswersDraft(suggestion, typed));
 
     [Theory]
+    [InlineData("サイト診断みたいなことをやってほしい。", true)]
+    [InlineData("レポートをmarkdownでだして。", true)]
+    [InlineData("全体の雰囲気はいいと思います。", false)]
+    public void DraftReminder_SaysNotToTakeOnARequest(string typed, bool requests) =>
+        Assert.Equal(requests, Cotabby.Inference.OpenAICompatible.OpenAICompatibleSuggestionEngine.DraftReminder(typed).Contains("引き受けるのは相手"));
+
+    [Theory]
     [InlineData("この間取りってどう思う？\nhttps://example.com/", true)]
     [InlineData("どう思う?", true)]
     [InlineData("https://example.com/?a=1 を見て。", false)]
@@ -160,6 +167,8 @@ public sealed class PersonalContextBuilderTests : IDisposable
 
     [Theory]
     [InlineData("出力された文字の中で、書き手は「返事になる」と問題を指摘している。その続きとして、一言を書く。")]
+    [InlineData("書き手が添えそうな事情や知りたい範囲を、本人の口調で続けます。")]
+    [InlineData("これまでの説明は読み、どこが知りたいかを書き足します。")]
     [InlineData("予測した限りでは、入力済みの文は質問で言い切っているので、付け足す形で続けます。")]
     public void IsMetaNote_CatchesAnExplanationOfTheTask(string note) => Assert.True(PersonalContextBuilder.IsMetaNote(note));
 
@@ -177,6 +186,9 @@ public sealed class PersonalContextBuilderTests : IDisposable
         // A session with no transcript yet cannot be told apart, so it is taken as work.
         Assert.True(builder.IsWorkWindow(Request("claude", "まだ記録のない会話 - Claude")));
         Assert.False(builder.IsWorkWindow(Request("slack", "見積の確認")));
+        // A browser holds office pages and private ones alike, so all of it stays off the endpoint.
+        Assert.True(builder.IsWorkWindow(Request("chrome", "受信トレイ")));
+        Assert.True(builder.IsWorkWindow(Request("msedge", "新しいタブ")));
     }
 
     // ---- Codex ------------------------------------------------------------------------------------

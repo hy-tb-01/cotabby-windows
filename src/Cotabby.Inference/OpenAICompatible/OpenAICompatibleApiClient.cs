@@ -187,7 +187,8 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         "- 単語の間に空白を入れない\n" +
         "- 相手への返信や依頼の文なら、疑問点や抜けを鋭く指摘し、次にどうするかを前向きに提案して話を進める\n" +
         "- 文の途中なら、その文を自然に言い切るところ(。や！や？)までで止める\n" +
-        "- 言い足すことがなければ何も出力せず、空で返す(括弧書きの説明や注記も書かない)\n\n";
+        "- 言い足すことがなければ何も出力せず、空で返す(括弧書きの説明や注記も書かない)\n" +
+        "- 考えた過程や、『〜を書きます』『〜を書き足します』のような作業の宣言は書かない。1文字目から、入力欄にそのまま入る文字だけを出力する\n\n";
 
     // With the writer's own context the model predicts what this person types next, in their voice.
     // Adapted from the owner's HermesGhost prompt.
@@ -216,7 +217,7 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         "(例: 『この方法ってどう思う？』の続きは『費用と手間も比べて、だめなら別の案も出して。』。『いいと思う』『〜した方がいい』のような返事は書かない)\n" +
         "- 入力欄が空なら、直近の会話の流れを受けて書き手が次に送る発言を書き出しから書く。過去の発言の繰り返しは禁止\n" +
         "- 最大100文字、改行なし。前置き・説明・引用符・かぎ括弧での囲みは付けない。単語の間に空白を入れない\n" +
-        "- 出力は予測テキストのみ\n";
+        "- 出力は予測テキストのみ。考えた過程や、『〜を書きます』『〜を書き足します』のような作業の宣言は書かない\n";
 
     // The endpoint (DeepSeek) proposes as a marketer and consultant would. The work model keeps the
     // shared instruction, so this goes into the endpoint's messages only.

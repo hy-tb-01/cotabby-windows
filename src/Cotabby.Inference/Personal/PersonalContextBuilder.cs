@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Cotabby.Core.Context;
 using Cotabby.Core.Suggestions;
 using Microsoft.Extensions.Logging;
 
@@ -276,10 +277,13 @@ public sealed partial class PersonalContextBuilder
 
     /// <summary>
     /// True when the window's conversation is work, or cannot be told yet, so the request goes to
-    /// the work model and never to the usual endpoint. False for an app with no transcripts.
+    /// the work model and never to the usual endpoint. A browser is always taken as work: it holds
+    /// mail, office pages and AI chats alike, and nothing tells them apart reliably. False for any
+    /// other app with no transcripts.
     /// </summary>
     public bool IsWorkWindow(SuggestionRequest request)
     {
+        if (BrowserAppDetector.IsBrowser(request.ProcessName)) return true;
         if (AppOf(request.ProcessName) is not { } app) return false;
         return Conversation(app, request.WindowTitle, waitForFresh: true) is not { Work: false };
     }
@@ -513,6 +517,8 @@ public sealed partial class PersonalContextBuilder
     {
         string s = suggestion.Trim();
         if (NoteOnlyPhrases.Any(p => s.Contains(p, StringComparison.Ordinal))) return true;
+        // 「書き手が添えそうな事情を、本人の口調で続けます。」: a plan for the answer, not the answer.
+        if (s.Contains("書き手", StringComparison.Ordinal) && (s.Contains("書きます", StringComparison.Ordinal) || s.Contains("続けます", StringComparison.Ordinal))) return true;
         if (s.Length < 2 || s[0] is not ('（' or '(' or '［' or '[')) return false;
         char close = s[0] switch { '（' => '）', '(' => ')', '［' => '］', _ => ']' };
         if (s[^1] == close || s.TrimEnd('。', '.')[^1] == close) return true;
@@ -537,7 +543,7 @@ public sealed partial class PersonalContextBuilder
 
     private static readonly string[] NoteOnlyPhrases =
         ["入力済みの文章", "言い足すことはない", "言い足すことはありません", "言い足すことがない", "続きはありません", "出力しません", "出力することはありません",
-            "その続きとして", "書き手は「", "書き手は『", "入力済みの文は", "予測した限りでは", "予測対象の文", "答えは書かず", "書き手の口調", "入力途中は"];
+            "その続きとして", "書き手は「", "書き手は『", "入力済みの文は", "予測した限りでは", "予測対象の文", "答えは書かず", "書き手の口調", "入力途中は", "書き足します", "知りたい範囲を書", "事情や条件を書"];
 
     private static readonly string[] MetaWords = ["入力済み", "入力欄", "入力途中", "書き手", "言い足す", "続きはない", "出力"];
 

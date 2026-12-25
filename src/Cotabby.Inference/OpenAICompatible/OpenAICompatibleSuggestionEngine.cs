@@ -124,8 +124,8 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         string writerTurns = emptyField ? PersonalContextBuilder.WriterTurns(personal!) : "";
         string Finish(string text) =>
             PersonalContextBuilder.AnswersDraft(text, request.Prefix) ? ""
+            : (work || personal is not null) && PersonalContextBuilder.IsMetaNote(text) ? ""
             : personal is null ? text
-            : PersonalContextBuilder.IsMetaNote(text) ? ""
             : emptyField ? (PersonalContextBuilder.RepeatsWriter(text, writerTurns) ? "" : text)
             : PersonalContextBuilder.TrimTypedOverlap(text, request.Prefix);
 
@@ -188,7 +188,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
 
         var normalized = normalizer.Normalize(raw);
         string finished = Finish(normalized.Text);
-        string outcome = personal is not null && finished.Length == 0 && PersonalContextBuilder.IsMetaNote(normalized.Text)
+        string outcome = (work || personal is not null) && finished.Length == 0 && PersonalContextBuilder.IsMetaNote(normalized.Text)
             ? "MetaNote"
             : emptyField && finished.Length == 0 && PersonalContextBuilder.RepeatsWriter(normalized.Text, writerTurns)
             ? "RepeatsSent"
@@ -255,9 +255,21 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             + "書き手としてこの直後から続ける。ここにある文や言い回しは二度と書かない)\n"
             + (AsksSomething(tail)
                 ? "※ 原稿は質問を含む。答えを知っていても書かない(答えるのは相手)。書き手が質問に添える事情・条件・知りたい範囲だけを書く。\n"
+                : RequestsSomething(tail)
+                ? "※ 原稿は依頼で終わっている。引き受けるのは相手なので、『〜を教えて』『〜を指摘します』のような相手側の聞き返しや返事は書かない。書き手が依頼に添える希望・範囲・ほしい形だけを書く。\n"
                 : "")
             + tail;
     }
+
+    /// <summary>True when the draft ends by asking someone to do something: a model takes that on, or asks back.</summary>
+    internal static bool RequestsSomething(string tail)
+    {
+        string end = tail.TrimEnd().TrimEnd('。', '！', '!', '…', '.');
+        return RequestEndings.Any(e => end.EndsWith(e, StringComparison.Ordinal));
+    }
+
+    private static readonly string[] RequestEndings =
+        ["して", "てほしい", "て欲しい", "ください", "下さい", "教えて", "出して", "だして", "見せて", "作って", "書いて", "調べて", "お願い", "お願いします"];
 
     /// <summary>
     /// True when the draft's end holds a question. A model answers one it knows the answer to,
