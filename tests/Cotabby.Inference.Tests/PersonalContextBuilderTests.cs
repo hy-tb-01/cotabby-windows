@@ -167,6 +167,9 @@ public sealed class PersonalContextBuilderTests : IDisposable
 
     [Theory]
     [InlineData("出力された文字の中で、書き手は「返事になる」と問題を指摘している。その続きとして、一言を書く。")]
+    [InlineData("空で返します。")]
+    [InlineData("空")]
+    [InlineData("申し訳ありませんが、入力欄の文字だけでは続きを予測できる文脈が不足しています。")]
     [InlineData("書き手が添えそうな事情や知りたい範囲を、本人の口調で続けます。")]
     [InlineData("これまでの説明は読み、どこが知りたいかを書き足します。")]
     [InlineData("予測した限りでは、入力済みの文は質問で言い切っているので、付け足す形で続けます。")]
@@ -189,6 +192,11 @@ public sealed class PersonalContextBuilderTests : IDisposable
         // A browser holds office pages and private ones alike, so all of it stays off the endpoint.
         Assert.True(builder.IsWorkWindow(Request("chrome", "受信トレイ")));
         Assert.True(builder.IsWorkWindow(Request("msedge", "新しいタブ")));
+        // Every agent session and browser goes to Claude, private ones too; other apps do not.
+        Assert.True(PersonalContextBuilder.GoesToClaude(Request("claude", "補完の調整 - Claude")));
+        Assert.True(PersonalContextBuilder.GoesToClaude(Request("codex", "x")));
+        Assert.True(PersonalContextBuilder.GoesToClaude(Request("chrome", "受信トレイ")));
+        Assert.False(PersonalContextBuilder.GoesToClaude(Request("notepad", "無題")));
     }
 
     // ---- Codex ------------------------------------------------------------------------------------

@@ -34,7 +34,9 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     // for a request, or returns null when there is none.
     private readonly Func<SuggestionRequest, string?>? _personalContext;
 
-    // Tells a work session, which goes to the work model and never to the endpoint.
+    // Tells a request that goes to the work model and never to the endpoint.
+    private readonly Func<SuggestionRequest, bool>? _toWorkModel;
+    // Tells a work session, which gets the plain instruction without the marketer's lens.
     private readonly Func<SuggestionRequest, bool>? _isWork;
     private readonly IWorkModel? _workModel;
 
@@ -47,10 +49,12 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         OpenAICompatibleEndpointSettings settings,
         ILogger<OpenAICompatibleSuggestionEngine> logger,
         Func<SuggestionRequest, string?>? personalContext = null,
-        Func<SuggestionRequest, bool>? isWork = null,
-        IWorkModel? workModel = null)
+        Func<SuggestionRequest, bool>? toWorkModel = null,
+        IWorkModel? workModel = null,
+        Func<SuggestionRequest, bool>? isWork = null)
     {
         _personalContext = personalContext;
+        _toWorkModel = toWorkModel;
         _isWork = isWork;
         _workModel = workModel;
         _client = client;
@@ -77,12 +81,14 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         bool emptyField = request.Prefix.Trim().Length == 0;
         if (prompt.Length == 0 && !emptyField) return string.Empty;
 
-        // A work session goes to Claude on the person's subscription, never to the endpoint. With
-        // no Claude Code to send it to, it is not sent at all.
+        // Agent apps and browsers go to Claude, never to the endpoint. With no Claude to send to,
+        // nothing is sent at all.
         bool work = false;
+        bool workSession = true;
         try
         {
-            work = _isWork?.Invoke(request) == true;
+            work = _toWorkModel?.Invoke(request) == true;
+            if (work && _isWork is not null) workSession = _isWork(request);
         }
         catch (Exception ex)
         {
@@ -92,7 +98,12 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         }
         if (work && _workModel is not { IsAvailable: true })
         {
-            _logger.LogInformation("Req {ReqId}: work session, and no Claude model is set up; nothing sent.", request.RequestId);
+            _logger.LogInformation("Req {ReqId}: goes to Claude, and no Claude model is set up; nothing sent.", request.RequestId);
+            return string.Empty;
+        }
+        if (work && NothingToContinue(request.Prefix))
+        {
+            _logger.LogDebug("Req {ReqId}: an address or a search filter alone leaves nothing to continue.", request.RequestId);
             return string.Empty;
         }
 
@@ -154,11 +165,11 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
             // A base model behind the completions endpoint only continues text, so it gets the bare prompt.
             bool chat = work || configuration.ApiMode == OpenAICompatibleApiMode.ChatCompletions;
             string sent = emptyField ? prompt + EmptyFieldNote
-                : personal is not null || (chat && OpenAICompatibleApiClient.ContainsKana(prompt)) ? prompt + DraftReminder(request.Prefix)
+                : personal is not null || (chat && (OpenAICompatibleApiClient.ContainsKana(prompt) || (work && OpenAICompatibleApiClient.ContainsJapanese(prompt)))) ? prompt + DraftReminder(request.Prefix)
                 : prompt;
             if (work)
             {
-                var (system, context, field) = OpenAICompatibleApiClient.ChatTextFor(sent, personal);
+                var (system, context, field) = OpenAICompatibleApiClient.ChatTextFor(sent, personal, marketerLens: !workSession);
                 workAnswer = await _workModel!.GenerateAsync(system, context, field, request.MaxTokens, ct, partialHandler).ConfigureAwait(false);
                 raw = workAnswer.Text;
             }
@@ -205,7 +216,7 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
         _logger.LogInformation(
             "Req {ReqId}: {Destination} answered in {Ms} ms, outcome={Outcome}.{Cost}",
             request.RequestId,
-            work ? destination + " (work session)" : destination,
+            work && workSession ? destination + " (work session)" : destination,
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, outcome, cost);
         _logger.LogDebug("Req {ReqId}: raw=\"{Raw}\".", request.RequestId, LogText.Escape(raw));
         _logger.LogDebug(
@@ -246,6 +257,21 @@ public sealed class OpenAICompatibleSuggestionEngine : ISuggestionEngine
     internal static string ScreenConversation(string screen) =>
         "## 画面に表示されている内容(文字認識の結果なので、誤字や欠けがある)\n" + screen.Trim()
         + "\n\n→ 入力欄はまだ空。書き手はこの画面を見て、次に送る文を打ち始める。";
+
+    /// <summary>
+    /// True for a draft that is only an address (https://…) or a mail search filter (label:…). There
+    /// is no sentence in it, and a model asked to go on describes the page instead.
+    /// </summary>
+    internal static bool NothingToContinue(string typed)
+    {
+        string draft = typed.Trim();
+        if (draft.Length == 0 || draft.Any(char.IsWhiteSpace)) return false;
+        return draft.Contains("://", StringComparison.Ordinal)
+            || SearchFilters.Any(f => draft.StartsWith(f, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static readonly string[] SearchFilters =
+        ["label:", "from:", "to:", "subject:", "in:", "is:", "has:", "site:", "after:", "before:"];
 
     internal static string DraftReminder(string typed)
     {

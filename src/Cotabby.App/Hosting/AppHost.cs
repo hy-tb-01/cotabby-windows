@@ -189,9 +189,10 @@ public sealed class AppHost : IAsyncDisposable
             EndpointClient, EndpointCredentials, Settings.EndpointSettings,
             loggers.CreateLogger<OpenAICompatibleSuggestionEngine>(),
             request => Settings.PersonalContext ? personal.Build(request) : null,
-            personal.IsWorkWindow,
+            PersonalContextBuilder.GoesToClaude,
             // The API once its key is stored; until then Claude Code on the subscription.
-            new FirstAvailableWorkModel(new ClaudeApiWorkModel(ClaudeCredentials), new ClaudeCliClient()));
+            new FirstAvailableWorkModel(new ClaudeApiWorkModel(ClaudeCredentials, ClaudeModel.Sonnet), new ClaudeCliClient()),
+            personal.IsWorkWindow);
         var llama = new LlamaSuggestionEngine(Runtime, loggers.CreateLogger<LlamaSuggestionEngine>());
         _router = new SuggestionEngineRouter(llama, _endpoint)
         {

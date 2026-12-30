@@ -26,25 +26,55 @@ public class ClaudeWorkModelTests : IDisposable
     [Fact]
     public void Cost_UsesHaikuPricesAndTheLongPromptRateBeyond100KTokens()
     {
-        Assert.Equal(0.0001m + 0.000005m, ClaudeApiWorkModel.Cost(1_000, 10));
-        Assert.Equal((200_000 * 0.50m + 1_000 * 2.50m) / 1_000_000m, ClaudeApiWorkModel.Cost(200_000, 1_000));
+        Assert.Equal(0.0001m + 0.000005m, ClaudeModel.Haiku.Cost(1_000, 10));
+        Assert.Equal((200_000 * 0.50m + 1_000 * 2.50m) / 1_000_000m, ClaudeModel.Haiku.Cost(200_000, 1_000));
     }
 
     [Fact]
     public void Cost_BillsCacheReadsAtATenthAndWritesAtOneAndAQuarter()
     {
         // 100 fresh tokens, 8,000 read from the cache, 0 written, 20 out.
-        Assert.Equal((100 * 0.10m + 8_000 * 0.01m + 20 * 0.50m) / 1_000_000m, ClaudeApiWorkModel.Cost(100, 20, 8_000, 0));
-        Assert.Equal((100 * 0.10m + 8_000 * 0.125m + 20 * 0.50m) / 1_000_000m, ClaudeApiWorkModel.Cost(100, 20, 0, 8_000));
+        Assert.Equal((100 * 0.10m + 8_000 * 0.01m + 20 * 0.50m) / 1_000_000m, ClaudeModel.Haiku.Cost(100, 20, 8_000, 0));
+        Assert.Equal((100 * 0.10m + 8_000 * 0.125m + 20 * 0.50m) / 1_000_000m, ClaudeModel.Haiku.Cost(100, 20, 0, 8_000));
         // The long-prompt rate counts the cached tokens too.
-        Assert.Equal((10 * 0.50m + 120_000 * 0.05m) / 1_000_000m, ClaudeApiWorkModel.Cost(10, 0, 120_000, 0));
+        Assert.Equal((10 * 0.50m + 120_000 * 0.05m) / 1_000_000m, ClaudeModel.Haiku.Cost(10, 0, 120_000, 0));
+    }
+
+    [Fact]
+    public void Cost_UsesSonnetsOwnCacheReadPrice() =>
+        Assert.Equal((200 * 2m + 10_000 * 0.10m + 8_000 * 2.5m + 70 * 10m) / 1_000_000m, ClaudeModel.Sonnet.Cost(200, 70, 10_000, 8_000));
+
+    [Fact]
+    public void CacheParts_KeepTheVoiceSamplesApartFromTheConversation()
+    {
+        Assert.Equal(["## 口調\n- a\n\n", "## いまの会話(Claude Code)\nb"], ClaudeApiWorkModel.CacheParts("## 口調\n- a\n\n## いまの会話(Claude Code)\nb"));
+        Assert.Equal(["## いまの会話(Codex)\nb"], ClaudeApiWorkModel.CacheParts("## いまの会話(Codex)\nb"));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/", 0)]
+    [InlineData("label:佐藤", 0)]
+    [InlineData("https://example.com/ を", 1)]
+    [InlineData("佐藤さん", 1)]
+    public async Task AnAddressOrASearchFilterAlone_IsNotSent(string typed, int calls)
+    {
+        var work = new FakeWorkModel("Claude API model test", available: true);
+        var engine = new OpenAICompatibleSuggestionEngine(
+            _client, new InMemoryCredentialStore(null),
+            new OpenAICompatibleEndpointSettings(OpenAICompatibleEndpointConfiguration.DefaultBaseUrl, "local-model", OpenAICompatibleApiMode.ChatCompletions),
+            new LinesLogger(), toWorkModel: _ => true, workModel: work);
+
+        await engine.GenerateAsync(Request with { Prefix = typed }, CancellationToken.None);
+
+        Assert.Equal(calls, work.Calls);
+        Assert.Empty(_server.Requests);
     }
 
     [Fact]
     public void ApiModel_IsAvailableOnlyOnceAKeyIsStored()
     {
         var store = new InMemoryCredentialStore(null);
-        var api = new ClaudeApiWorkModel(store);
+        var api = new ClaudeApiWorkModel(store, ClaudeModel.Sonnet);
         var cli = new FakeWorkModel("cli", available: true);
         var chosen = new FirstAvailableWorkModel(api, cli);
 
@@ -53,7 +83,7 @@ public class ClaudeWorkModelTests : IDisposable
 
         store.SaveApiKey("stored-key");
         Assert.True(api.IsAvailable);
-        Assert.Equal($"Claude API model {ClaudeApiWorkModel.Model}", chosen.Name);
+        Assert.Equal($"Claude API model {ClaudeModel.Sonnet.Id}", chosen.Name);
     }
 
     [Fact]
@@ -67,7 +97,7 @@ public class ClaudeWorkModelTests : IDisposable
         var engine = new OpenAICompatibleSuggestionEngine(
             _client, new InMemoryCredentialStore(null),
             new OpenAICompatibleEndpointSettings(OpenAICompatibleEndpointConfiguration.DefaultBaseUrl, "local-model", OpenAICompatibleApiMode.ChatCompletions),
-            logger, isWork: _ => true, workModel: work);
+            logger, toWorkModel: _ => true, workModel: work);
 
         string text = await engine.GenerateAsync(Request, CancellationToken.None);
 
@@ -93,7 +123,7 @@ public class ClaudeWorkModelTests : IDisposable
             new OpenAICompatibleEndpointSettings(OpenAICompatibleEndpointConfiguration.DefaultBaseUrl, "local-model", OpenAICompatibleApiMode.ChatCompletions),
             new LinesLogger(),
             _ => "## 直近の会話\n[書き手]\n本番のログを見てから定期実行側にも組み込んで溜まらない状態を確認して報告して。\n[アシスタント]\n" + assistant + "\n",
-            isWork: _ => true, workModel: work);
+            toWorkModel: _ => true, workModel: work);
         var request = Request with
         {
             Prefix = "了解です。", SingleLine = true, ProcessName = "claude",

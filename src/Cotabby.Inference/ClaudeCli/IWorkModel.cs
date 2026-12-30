@@ -18,7 +18,7 @@ public sealed record WorkAnswer(
 /// <summary>Where a work session's requests go instead of the usual endpoint.</summary>
 public interface IWorkModel
 {
-    /// <summary>For the log: the route and the model, as in "Claude API model claude-haiku-5-5".</summary>
+    /// <summary>For the log: the route and the model, as in "Claude API model claude-sonnet-5-6".</summary>
     string Name { get; }
 
     bool IsAvailable { get; }

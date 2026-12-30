@@ -219,8 +219,8 @@ public sealed class OpenAICompatibleApiClient : IDisposable
         "- 最大100文字、改行なし。前置き・説明・引用符・かぎ括弧での囲みは付けない。単語の間に空白を入れない\n" +
         "- 出力は予測テキストのみ。考えた過程や、『〜を書きます』『〜を書き足します』のような作業の宣言は書かない\n";
 
-    // The endpoint (DeepSeek) proposes as a marketer and consultant would. The work model keeps the
-    // shared instruction, so this goes into the endpoint's messages only.
+    // Outside work sessions the proposals are a marketer's and consultant's. Work sessions keep the
+    // shared instruction.
     private const string MarketerConsultantLens =
         "- 改善提案はマーケター＆コンサルの目線を強めに出す: 誰に・何を・なぜ選ばれるか(ターゲット・訴求・差別化)、" +
         "効果を測る数字(CVR・クリック率・単価・LTV・費用対効果)、優先順位(インパクト×手間)、検証のしかた(A/Bテスト・KPI・期限)のうち" +
@@ -236,10 +236,13 @@ public sealed class OpenAICompatibleApiClient : IDisposable
     private const string DraftHeading = "## 入力欄の状況と、書き手が打っている途中の原稿(最後の文字の直後がカーソル)\n";
 
     /// <summary>The chat text split for a cache: the system prompt, the conversation (null without one), and the field.</summary>
-    internal static (string System, string? Context, string Field) ChatTextFor(string prompt, string? personalContext) =>
+    internal static (string System, string? Context, string Field) ChatTextFor(
+        string prompt, string? personalContext, bool marketerLens = false) =>
         string.IsNullOrWhiteSpace(personalContext)
-            ? (ChatInstructionFor(prompt).TrimEnd(), null, ContainsKana(prompt) ? DraftHeading + prompt : prompt)
-            : (PersonalChatInstruction.TrimEnd(),
+            ? ContainsJapanese(prompt)
+                ? ((marketerLens ? EndpointJapaneseChatInstruction : JapaneseChatInstruction).TrimEnd(), (string?)null, DraftHeading + prompt)
+                : (ChatInstruction.TrimEnd(), (string?)null, prompt)
+            : ((marketerLens ? EndpointPersonalChatInstruction : PersonalChatInstruction).TrimEnd(),
                 personalContext,
                 "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt);
 
@@ -261,8 +264,9 @@ public sealed class OpenAICompatibleApiClient : IDisposable
                     personalContext + "\n\n## 入力欄の状況と入力途中の文章(最後の文字の直後がカーソル)\n" + prompt),
             ];
 
-    private static string ChatInstructionFor(string prompt) =>
-        ContainsKana(prompt) ? JapaneseChatInstruction : ChatInstruction;
+    /// <summary>Kana, or kanji alone as in a search for 「脆弱性」.</summary>
+    internal static bool ContainsJapanese(string text) =>
+        ContainsKana(text) || text.Any(c => c is >= '\u4E00' and <= '\u9FFF');
 
     internal static bool ContainsKana(string text)
     {

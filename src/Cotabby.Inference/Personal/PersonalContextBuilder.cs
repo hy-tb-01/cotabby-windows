@@ -50,6 +50,7 @@ public sealed record PersonalSources(
 /// </summary>
 public sealed partial class PersonalContextBuilder
 {
+    internal const string ConversationHeading = "## いまの会話(";
     private const int StyleSamples = 20;
     private const int ReplyPairs = 12;
     private const int HistoryTurns = 14;
@@ -128,7 +129,7 @@ public sealed partial class PersonalContextBuilder
             var turns = conversation.Turns.Count > HistoryTurns
                 ? conversation.Turns.Skip(conversation.Turns.Count - HistoryTurns).ToList()
                 : conversation.Turns;
-            sb.Append("## いまの会話(").Append(AppLabel(app)).AppendLine(")");
+            sb.Append(ConversationHeading).Append(AppLabel(app)).AppendLine(")");
             if (conversation.Title.Length > 0) sb.Append("タイトル: ").AppendLine(conversation.Title);
             sb.AppendLine();
             sb.AppendLine("## 直近の会話(古い順)。[書き手]があなたが演じる本人、[アシスタント]は相手のAI");
@@ -276,10 +277,16 @@ public sealed partial class PersonalContextBuilder
     // ---- The conversation being answered -----------------------------------------------------------
 
     /// <summary>
-    /// True when the window's conversation is work, or cannot be told yet, so the request goes to
-    /// the work model and never to the usual endpoint. A browser is always taken as work: it holds
-    /// mail, office pages and AI chats alike, and nothing tells them apart reliably. False for any
-    /// other app with no transcripts.
+    /// True for an agent app or a browser, whose requests go to Claude and never to the usual
+    /// endpoint. Office matters are typed in private agent sessions too, so all of them go there.
+    /// </summary>
+    public static bool GoesToClaude(SuggestionRequest request) =>
+        BrowserAppDetector.IsBrowser(request.ProcessName) || AppOf(request.ProcessName) is not null;
+
+    /// <summary>
+    /// True when the window's conversation is work, or cannot be told yet. A browser is always taken
+    /// as work: it holds mail, office pages and AI chats alike, and nothing tells them apart
+    /// reliably. False for any other app with no transcripts.
     /// </summary>
     public bool IsWorkWindow(SuggestionRequest request)
     {
@@ -516,6 +523,7 @@ public sealed partial class PersonalContextBuilder
     public static bool IsMetaNote(string suggestion)
     {
         string s = suggestion.Trim();
+        if (s.TrimEnd('。') == "空") return true;
         if (NoteOnlyPhrases.Any(p => s.Contains(p, StringComparison.Ordinal))) return true;
         // 「書き手が添えそうな事情を、本人の口調で続けます。」: a plan for the answer, not the answer.
         if (s.Contains("書き手", StringComparison.Ordinal) && (s.Contains("書きます", StringComparison.Ordinal) || s.Contains("続けます", StringComparison.Ordinal))) return true;
@@ -543,7 +551,8 @@ public sealed partial class PersonalContextBuilder
 
     private static readonly string[] NoteOnlyPhrases =
         ["入力済みの文章", "言い足すことはない", "言い足すことはありません", "言い足すことがない", "続きはありません", "出力しません", "出力することはありません",
-            "その続きとして", "書き手は「", "書き手は『", "入力済みの文は", "予測した限りでは", "予測対象の文", "答えは書かず", "書き手の口調", "入力途中は", "書き足します", "知りたい範囲を書", "事情や条件を書"];
+            "その続きとして", "書き手は「", "書き手は『", "入力済みの文は", "予測した限りでは", "予測対象の文", "答えは書かず", "書き手の口調", "入力途中は", "書き足します", "知りたい範囲を書", "事情や条件を書",
+            "空で返", "続きを予測", "文脈が不足", "原稿の続き"];
 
     private static readonly string[] MetaWords = ["入力済み", "入力欄", "入力途中", "書き手", "言い足す", "続きはない", "出力"];
 

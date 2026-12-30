@@ -11,7 +11,7 @@ namespace Cotabby.Inference.ClaudeCli;
 /// </summary>
 public sealed class ClaudeCliClient : IWorkModel
 {
-    public const string Model = "claude-haiku-5-5";
+    public const string Model = "claude-sonnet-5-6";
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 

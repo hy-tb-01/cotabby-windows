@@ -132,10 +132,10 @@ internal sealed class EndpointSection
         var clear = Ui.Button("クリア", () => StoreClaudeKey(store.DeleteApiKey));
         var content = new StackPanel { Children = { Ui.Across(_claudeKey, save, clear), _claudeKeyStatus } };
         _claudeKeyStatus.Margin = new Thickness(0, 8, 0, 0);
-        return _rows.Stacked("Claude APIキー(会社のセッションとブラウザ用)",
-            "会社のセッションと、ブラウザの入力欄の予測を Claude Haiku 5.5 に API で直接送ります。Windowsアカウント用に暗号化して保存されます。"
+        return _rows.Stacked("Claude APIキー(AIエージェントとブラウザ用)",
+            "Claude・Codex・Antigravity と、ブラウザの入力欄の予測を Claude Sonnet 5.6 に API で直接送ります。Windowsアカウント用に暗号化して保存されます。"
             + "空のときは Claude Code(サブスク)経由で送ります。", content)
-            .Tagged("claude anthropic haiku api key work 会社 業務 APIキー");
+            .Tagged("claude anthropic sonnet api key work 会社 業務 APIキー");
     }
 
     private void StoreClaudeKey(Action store)
@@ -164,8 +164,8 @@ internal sealed class EndpointSection
             stored = false;
         }
         _claudeKeyStatus.Text = stored
-            ? "保存済みです。会社のセッションとブラウザの入力は Claude API に送ります。"
-            : "保存されていません。会社のセッションとブラウザの入力は Claude Code 経由で送ります。";
+            ? "保存済みです。AIエージェントとブラウザの入力は Claude API に送ります。"
+            : "保存されていません。AIエージェントとブラウザの入力は Claude Code 経由で送ります。";
     }
 
     private SettingsRow Model()

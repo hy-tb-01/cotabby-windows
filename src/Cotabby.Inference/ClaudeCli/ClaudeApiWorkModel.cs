@@ -2,77 +2,92 @@ using Anthropic;
 using Anthropic.Helpers;
 using Anthropic.Models.Messages;
 using Cotabby.Core.Suggestions;
+using Cotabby.Inference.Personal;
 
 namespace Cotabby.Inference.ClaudeCli;
 
+/// <summary>A Claude model as the API bills and runs it. Prices are US dollars per million tokens.</summary>
+/// <param name="CacheReadPerMillion">Input read back from the prompt cache.</param>
+/// <param name="AlwaysThinks">Thinking cannot be turned off, so it is held down by effort and by instruction.</param>
+/// <param name="LongInputPerMillion">Input price for prompts over 100K tokens, where it differs.</param>
+/// <param name="LongOutputPerMillion">Output price for prompts over 100K tokens, where it differs.</param>
+public sealed record ClaudeModel(
+    string Id, decimal InputPerMillion, decimal OutputPerMillion, decimal CacheReadPerMillion, bool AlwaysThinks,
+    decimal? LongInputPerMillion = null, decimal? LongOutputPerMillion = null)
+{
+    public static readonly ClaudeModel Haiku = new("claude-haiku-5-5", 0.10m, 0.50m, 0.01m, false, 0.50m, 2.50m);
+    public static readonly ClaudeModel Sonnet = new("claude-sonnet-5-6", 2m, 10m, 0.10m, true);
+
+    // Prompt cache entries of 5 minutes: a write is 1.25 times the input price.
+    private const decimal CacheWriteFactor = 1.25m;
+    private const long LongPromptTokens = 100_000;
+
+    /// <summary>The price of one request in US dollars.</summary>
+    /// <param name="inputTokens">Uncached input tokens, as usage reports them (cache tokens are counted apart).</param>
+    internal decimal Cost(long inputTokens, long outputTokens, long cacheReadTokens = 0, long cacheWriteTokens = 0)
+    {
+        bool longPrompt = inputTokens + cacheReadTokens + cacheWriteTokens > LongPromptTokens;
+        decimal input = longPrompt ? LongInputPerMillion ?? InputPerMillion : InputPerMillion;
+        decimal output = longPrompt ? LongOutputPerMillion ?? OutputPerMillion : OutputPerMillion;
+        decimal cacheRead = CacheReadPerMillion * input / InputPerMillion;
+        return (inputTokens * input
+            + cacheReadTokens * cacheRead
+            + cacheWriteTokens * input * CacheWriteFactor
+            + outputTokens * output) / 1_000_000m;
+    }
+}
+
 /// <summary>
-/// Claude Haiku through the Claude API, with the key the person stored for work sessions.
+/// Claude through the Claude API, with the key the person stored for work sessions.
 /// Streams, so the coordinator can keep a request alive while its words arrive, and reports
 /// the tokens and the price of each request.
 /// </summary>
-public sealed class ClaudeApiWorkModel(IOpenAICompatibleCredentialStore credentials) : IWorkModel
+public sealed class ClaudeApiWorkModel(IOpenAICompatibleCredentialStore credentials, ClaudeModel model) : IWorkModel
 {
-    public const string Model = "claude-haiku-5-5";
-
-    // Claude Haiku 5.5, US dollars per million tokens, for prompts up to 100K tokens
-    // (beyond that $0.50 / $2.50). A completion prompt stays far below that.
-    internal const decimal InputPerMillion = 0.10m;
-    internal const decimal OutputPerMillion = 0.50m;
-    private const long LongPromptTokens = 100_000;
-    internal const decimal LongInputPerMillion = 0.50m;
-    internal const decimal LongOutputPerMillion = 2.50m;
-
-    // Prompt cache, 5-minute entries: a read is a tenth of the input price, a write 1.25 times it.
-    private const decimal CacheReadFactor = 0.1m;
-    private const decimal CacheWriteFactor = 1.25m;
-
     /// <summary>
     /// The least the model may write. The suggestion is cut to a line or a sentence afterwards, and a
     /// stop at the cap mid-sentence leaves less to show, so leave it room; it usually stops far sooner.
     /// </summary>
     internal const int MinOutputTokens = 256;
 
+    // Thinking counts against the cap, and would leave an empty answer if it used it up.
+    private const int MinOutputTokensThinking = 1024;
+
+    // From Anthropic's prompting guide for Claude Sonnet 5.6, whose thinking cannot be disabled.
+    private const string MinimalThinking =
+        "\nUse absolutely minimal thinking, however long or hard the request is. Go on instinct and reply immediately. " +
+        "Even one line of thinking is a noticeable delay.";
+
     private readonly object _gate = new();
     private (string Key, AnthropicClient Client)? _client;
 
-    public string Name => $"Claude API model {Model}";
+    public string Name => $"Claude API model {model.Id}";
 
     public bool IsAvailable => Key() is not null;
-
-    /// <summary>The price of one request in US dollars.</summary>
-    /// <param name="inputTokens">Uncached input tokens, as usage reports them (cache tokens are counted apart).</param>
-    internal static decimal Cost(long inputTokens, long outputTokens, long cacheReadTokens = 0, long cacheWriteTokens = 0)
-    {
-        bool longPrompt = inputTokens + cacheReadTokens + cacheWriteTokens > LongPromptTokens;
-        decimal input = longPrompt ? LongInputPerMillion : InputPerMillion;
-        decimal output = longPrompt ? LongOutputPerMillion : OutputPerMillion;
-        return (inputTokens * input
-            + cacheReadTokens * input * CacheReadFactor
-            + cacheWriteTokens * input * CacheWriteFactor
-            + outputTokens * output) / 1_000_000m;
-    }
 
     public async Task<WorkAnswer> GenerateAsync(
         string systemPrompt, string? context, string field, int maxTokens, CancellationToken ct, Action<string>? onPartial = null)
     {
-        // Two cache breakpoints: the system prompt, which never changes, and the conversation, which
-        // changes only when a turn is added. The field comes last, uncached, since every keystroke changes it.
+        // Cache breakpoints: the system prompt, which never changes; the voice samples, which every
+        // conversation shares; and the conversation, which changes only when a turn is added. The
+        // field comes last, uncached, since every keystroke changes it.
         var content = new List<ContentBlockParam>();
         if (!string.IsNullOrEmpty(context))
         {
-            content.Add(new TextBlockParam { Text = context, CacheControl = new CacheControlEphemeral() });
+            foreach (var part in CacheParts(context)) content.Add(new TextBlockParam { Text = part, CacheControl = new CacheControlEphemeral() });
         }
         content.Add(new TextBlockParam { Text = field });
         var client = Client() ?? throw new InvalidOperationException("No Claude API key is stored.");
         var parameters = new MessageCreateParams
         {
-            Model = Model,
+            Model = model.Id,
             // A suggestion is a line at most; thinking would only delay it.
-            MaxTokens = Math.Max(maxTokens, MinOutputTokens),
-            Thinking = new ThinkingConfigDisabled(),
-            System = new List<TextBlockParam> { new() { Text = systemPrompt, CacheControl = new CacheControlEphemeral() } },
+            MaxTokens = Math.Max(maxTokens, model.AlwaysThinks ? MinOutputTokensThinking : MinOutputTokens),
+            Thinking = model.AlwaysThinks ? new ThinkingConfigAdaptive() : new ThinkingConfigDisabled(),
+            System = new List<TextBlockParam> { new() { Text = model.AlwaysThinks ? systemPrompt + MinimalThinking : systemPrompt, CacheControl = new CacheControlEphemeral() } },
             Messages = [new UserMessageParam { Content = content }],
         };
+        if (model.AlwaysThinks) parameters = parameters with { OutputConfig = new OutputConfig { Effort = Effort.Low } };
 
         var aggregator = new MessageContentAggregator();
         var text = new System.Text.StringBuilder();
@@ -90,7 +105,14 @@ public sealed class ClaudeApiWorkModel(IOpenAICompatibleCredentialStore credenti
         long cacheRead = message.Usage.CacheReadInputTokens ?? 0;
         long cacheWrite = message.Usage.CacheCreationInputTokens ?? 0;
         string answer = string.Concat(message.Content.Select(b => b.Value).OfType<TextBlock>().Select(b => b.Text));
-        return new WorkAnswer(answer, input, output, Cost(input, output, cacheRead, cacheWrite), cacheRead, cacheWrite);
+        return new WorkAnswer(answer, input, output, model.Cost(input, output, cacheRead, cacheWrite), cacheRead, cacheWrite);
+    }
+
+    /// <summary>The context cut where the open conversation starts, so a new turn leaves what is before it cached.</summary>
+    internal static IReadOnlyList<string> CacheParts(string context)
+    {
+        int at = context.IndexOf(PersonalContextBuilder.ConversationHeading, StringComparison.Ordinal);
+        return at > 0 ? [context[..at], context[at..]] : [context];
     }
 
     private string? Key()

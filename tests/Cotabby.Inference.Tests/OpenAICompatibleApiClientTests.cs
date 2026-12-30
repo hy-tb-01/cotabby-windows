@@ -547,5 +547,7 @@ public class OpenAICompatibleApiClientTests : IDisposable
         Assert.Contains(marker, plain[0].Content);
         Assert.DoesNotContain(marker, workSystem);
         Assert.DoesNotContain(marker, workPlain);
+        // A private session on the work model still gets it.
+        Assert.Contains(marker, OpenAICompatibleApiClient.ChatTextFor("了解、", "## いまの会話\n書き手: 直して。", marketerLens: true).System);
     }
 }
